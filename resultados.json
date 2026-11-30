@@ -90,7 +90,7 @@
     "4053",
     "4054"
    ],
-   "revisado": "2026-11-26 09:34"
+   "revisado": "2026-11-30 12:17"
   },
   "TORNEO APERTURA INFANTIL F": {
    "id": "1511",
@@ -111,7 +111,7 @@
     "4063",
     "4064"
    ],
-   "revisado": "2026-11-26 09:34"
+   "revisado": "2026-11-30 12:17"
   },
   "TORNEO APERTURA XUVENIL F": {
    "id": "1507",
@@ -133,7 +133,7 @@
     "4093",
     "4094"
    ],
-   "revisado": "2026-11-26 09:34"
+   "revisado": "2026-11-30 12:17"
   }
  },
  "grupos": {
@@ -144,7 +144,7 @@
    "equipos": [
     "DOMPAVOLEI XF1"
    ],
-   "consultado": "2026-11-26 09:34",
+   "consultado": "2026-11-30 12:17",
    "terminado": true,
    "firma": "f142d9984d5d1d5b",
    "firma_clasificacion": "f142d9984d5d1d5b",
@@ -333,7 +333,7 @@
    "equipos": [
     "DOMPAVOLEI IF1"
    ],
-   "consultado": "2026-11-26 09:34",
+   "consultado": "2026-11-30 12:17",
    "terminado": true,
    "firma": "c7d447739ce0bfd2",
    "firma_clasificacion": "c7d447739ce0bfd2",
@@ -518,10 +518,10 @@
    "equipos": [
     "DOMPAVOLEI SM1"
    ],
-   "consultado": "2026-11-26 09:34",
+   "consultado": "2026-11-30 12:17",
    "terminado": false,
-   "firma": "a8c0578838444ca6",
-   "firma_clasificacion": "a8c0578838444ca6",
+   "firma": "bd795e0c4df1d7ed",
+   "firma_clasificacion": "bd795e0c4df1d7ed",
    "partidos": [
     {
      "id": "97104",
@@ -751,9 +751,25 @@
      "clubVisitante": "206572604",
      "dia": "2026-11-28",
      "hora": "19:00",
-     "estado": "Pendiente",
-     "marcador": null,
-     "sets": [],
+     "estado": "Finalizado",
+     "marcador": [
+      0,
+      3
+     ],
+     "sets": [
+      [
+       23,
+       25
+      ],
+      [
+       19,
+       25
+      ],
+      [
+       23,
+       25
+      ]
+     ],
      "campo": "O POMPEO - PISTA 1",
      "lugar": {
       "lat": 42.3330403,
@@ -963,90 +979,90 @@
    "clasificacion": [
     {
      "pos": 1,
-     "equipo": "CALVO XIRIA VOLEI",
-     "club": "206572607",
-     "pt": 16,
-     "pj": 6,
-     "pg": 5,
+     "equipo": "AUTOS CADISTA VOLEIBOL RIVEIRA",
+     "club": "206572608",
+     "pt": 17,
+     "pj": 7,
+     "pg": 6,
      "pp": 1,
-     "sf": 17,
-     "sc": 6
+     "sf": 19,
+     "sc": 7
     },
     {
      "pos": 2,
-     "equipo": "AUTOS CADISTA VOLEIBOL RIVEIRA",
-     "club": "206572608",
-     "pt": 14,
-     "pj": 6,
+     "equipo": "CALVO XIRIA VOLEI",
+     "club": "206572607",
+     "pt": 17,
+     "pj": 7,
      "pg": 5,
-     "pp": 1,
-     "sf": 16,
-     "sc": 7
+     "pp": 2,
+     "sf": 19,
+     "sc": 9
     },
     {
      "pos": 3,
      "equipo": "CLUB VOLEIBOL NOIA",
      "club": "206572604",
-     "pt": 13,
-     "pj": 6,
-     "pg": 4,
+     "pt": 16,
+     "pj": 7,
+     "pg": 5,
      "pp": 2,
-     "sf": 16,
+     "sf": 19,
      "sc": 9
     },
     {
      "pos": 4,
      "equipo": "CLUB VOLEIBOL SANTIAGO",
      "club": "206572589",
-     "pt": 11,
-     "pj": 6,
-     "pg": 4,
+     "pt": 14,
+     "pj": 7,
+     "pg": 5,
      "pp": 2,
-     "sf": 14,
+     "sf": 17,
      "sc": 8
     },
     {
      "pos": 5,
-     "equipo": "CLUB VIGO VOLEIBOL",
-     "club": "206572606",
-     "pt": 11,
-     "pj": 6,
+     "equipo": "CLUB VOLEIBOL PONTEVEDRA SM1",
+     "club": "206572577",
+     "pt": 13,
+     "pj": 7,
      "pg": 4,
-     "pp": 2,
-     "sf": 12,
-     "sc": 10
+     "pp": 3,
+     "sf": 16,
+     "sc": 12
     },
     {
      "pos": 6,
-     "equipo": "CLUB VOLEIBOL PONTEVEDRA SM1",
-     "club": "206572577",
+     "equipo": "CLUB VIGO VOLEIBOL",
+     "club": "206572606",
      "pt": 11,
-     "pj": 6,
-     "pg": 3,
+     "pj": 7,
+     "pg": 4,
      "pp": 3,
-     "sf": 13,
-     "sc": 10
+     "sf": 12,
+     "sc": 13
     },
     {
      "pos": 7,
      "equipo": "A LERIA CAMBADOS",
      "club": "206572588",
      "pt": 10,
-     "pj": 6,
+     "pj": 7,
      "pg": 4,
-     "pp": 2,
+     "pp": 3,
      "sf": 13,
-     "sc": 11
+     "sc": 14
     },
     {
      "pos": 8,
      "equipo": "XABARINS CAIXA RURAL GALEGA LUGO",
      "club": "206572584",
-     "pt": 4,
-     "pj": 6,
-     "pg": 1,
+     "pt": 7,
+     "pj": 7,
+     "pg": 2,
      "pp": 5,
-     "sf": 9,
+     "sf": 12,
      "sc": 17
     },
     {
@@ -1054,22 +1070,22 @@
      "equipo": "DOMPAVOLEI SM1",
      "club": "206572580",
      "pt": 0,
-     "pj": 6,
+     "pj": 7,
      "pg": 0,
-     "pp": 6,
+     "pp": 7,
      "sf": 4,
-     "sc": 18
+     "sc": 21
     },
     {
      "pos": 10,
      "equipo": "MANIOTAS SM",
      "club": "206572587",
      "pt": 0,
-     "pj": 6,
+     "pj": 7,
      "pg": 0,
-     "pp": 6,
+     "pp": 7,
      "sf": 0,
-     "sc": 18
+     "sc": 21
     }
    ]
   },
@@ -1080,10 +1096,10 @@
    "equipos": [
     "DOMPAVOLEI SM O BARCO"
    ],
-   "consultado": "2026-11-26 09:34",
+   "consultado": "2026-11-30 12:17",
    "terminado": false,
-   "firma": "ed5ed377b91ef0de",
-   "firma_clasificacion": "ed5ed377b91ef0de",
+   "firma": "00563ce3ef287226",
+   "firma_clasificacion": "00563ce3ef287226",
    "partidos": [
     {
      "id": "97409",
@@ -1421,6 +1437,17 @@
    "clasificacion": [
     {
      "pos": 1,
+     "equipo": "ACEITES ABRIL CVO JUNIOR MASCULINO",
+     "club": "206572597",
+     "pt": 13,
+     "pj": 5,
+     "pg": 4,
+     "pp": 1,
+     "sf": 14,
+     "sc": 4
+    },
+    {
+     "pos": 2,
      "equipo": "CV OLEIROS SMB",
      "club": "206572590",
      "pt": 12,
@@ -1431,29 +1458,7 @@
      "sc": 1
     },
     {
-     "pos": 2,
-     "equipo": "ACEITES ABRIL CVO JUNIOR MASCULINO",
-     "club": "206572597",
-     "pt": 10,
-     "pj": 4,
-     "pg": 3,
-     "pp": 1,
-     "sf": 11,
-     "sc": 4
-    },
-    {
      "pos": 3,
-     "equipo": "CV MEGATOXOS",
-     "club": "206573095",
-     "pt": 9,
-     "pj": 4,
-     "pg": 3,
-     "pp": 1,
-     "sf": 9,
-     "sc": 4
-    },
-    {
-     "pos": 4,
      "equipo": "CS MOTOR VOLEY RIVEIRA SENIOR B",
      "club": "206572608",
      "pt": 9,
@@ -1464,26 +1469,37 @@
      "sc": 7
     },
     {
-     "pos": 5,
-     "equipo": "CLUB VOLEIBOL PONTEVEDRA SM2",
-     "club": "206572577",
-     "pt": 6,
+     "pos": 4,
+     "equipo": "CV MEGATOXOS",
+     "club": "206573095",
+     "pt": 9,
      "pj": 5,
-     "pg": 2,
-     "pp": 3,
-     "sf": 7,
-     "sc": 10
+     "pg": 3,
+     "pp": 2,
+     "sf": 9,
+     "sc": 7
+    },
+    {
+     "pos": 5,
+     "equipo": "C.V. NARON VOLEA",
+     "club": "206572598",
+     "pt": 8,
+     "pj": 5,
+     "pg": 3,
+     "pp": 2,
+     "sf": 11,
+     "sc": 8
     },
     {
      "pos": 6,
-     "equipo": "C.V. NARON VOLEA",
-     "club": "206572598",
-     "pt": 5,
-     "pj": 4,
+     "equipo": "CLUB VOLEIBOL PONTEVEDRA SM2",
+     "club": "206572577",
+     "pt": 6,
+     "pj": 6,
      "pg": 2,
-     "pp": 2,
-     "sf": 8,
-     "sc": 8
+     "pp": 4,
+     "sf": 7,
+     "sc": 13
     },
     {
      "pos": 7,
@@ -1516,10 +1532,10 @@
    "equipos": [
     "DOMPAVOLEI SF1"
    ],
-   "consultado": "2026-11-26 09:34",
+   "consultado": "2026-11-30 12:17",
    "terminado": false,
-   "firma": "bf22267adeb46ce3",
-   "firma_clasificacion": "bf22267adeb46ce3",
+   "firma": "db8bd52b2c3046ef",
+   "firma_clasificacion": "db8bd52b2c3046ef",
    "partidos": [
     {
      "id": "97354",
@@ -1879,12 +1895,12 @@
      "pos": 1,
      "equipo": "CLUB VIGO VOLEIBOL B",
      "club": "206572606",
-     "pt": 13,
-     "pj": 5,
+     "pt": 14,
+     "pj": 6,
      "pg": 4,
-     "pp": 1,
-     "sf": 14,
-     "sc": 5
+     "pp": 2,
+     "sf": 16,
+     "sc": 8
     },
     {
      "pos": 2,
@@ -1901,67 +1917,67 @@
      "pos": 3,
      "equipo": "CLUB VOLEIBOL PONTEVEDRA SF2",
      "club": "206572577",
-     "pt": 7,
-     "pj": 3,
-     "pg": 2,
+     "pt": 12,
+     "pj": 5,
+     "pg": 4,
      "pp": 1,
-     "sf": 8,
-     "sc": 3
+     "sf": 14,
+     "sc": 5
     },
     {
      "pos": 4,
-     "equipo": "ASESORIA CERVANTES XIRIA VOLEI",
-     "club": "206572607",
-     "pt": 7,
-     "pj": 4,
-     "pg": 2,
+     "equipo": "XABARINS BRAVU",
+     "club": "206572584",
+     "pt": 9,
+     "pj": 5,
+     "pg": 3,
      "pp": 2,
-     "sf": 8,
-     "sc": 6
+     "sf": 10,
+     "sc": 7
     },
     {
      "pos": 5,
-     "equipo": "XABARINS BRAVU",
-     "club": "206572584",
-     "pt": 6,
-     "pj": 4,
-     "pg": 2,
+     "equipo": "ASESORIA CERVANTES XIRIA VOLEI",
+     "club": "206572607",
+     "pt": 9,
+     "pj": 5,
+     "pg": 3,
      "pp": 2,
-     "sf": 7,
-     "sc": 6
+     "sf": 11,
+     "sc": 8
     },
     {
      "pos": 6,
      "equipo": "CV MEGATOXOS",
      "club": "206573095",
      "pt": 4,
-     "pj": 4,
+     "pj": 5,
      "pg": 1,
-     "pp": 3,
-     "sf": 6,
-     "sc": 9
+     "pp": 4,
+     "sf": 7,
+     "sc": 12
     },
     {
      "pos": 7,
      "equipo": "C.V. NARON VOLEA B",
      "club": "206572598",
-     "pt": 2,
-     "pj": 5,
+     "pt": 3,
+     "pj": 6,
      "pg": 1,
-     "pp": 4,
-     "sf": 3,
-     "sc": 14
+     "pp": 5,
+     "sf": 5,
+     "sc": 17
     },
     {
      "pos": 8,
      "equipo": "C.V. NARON VOLEA C",
      "club": "206572598",
      "pt": 0,
-     "pj": 4,
+     "pj": 5,
      "pg": 0,
-     "pp": 4,
+     "pp": 5,
      "sf": 0,
-     "sc": 12
+     "sc": 15
     }
    ]
   },
@@ -1972,10 +1988,10 @@
    "equipos": [
     "DOMPAVOLEI XF1"
    ],
-   "consultado": "2026-11-26 09:34",
+   "consultado": "2026-11-30 12:17",
    "terminado": false,
-   "firma": "d358129633fd511f",
-   "firma_clasificacion": "d358129633fd511f",
+   "firma": "52c598b580b4849d",
+   "firma_clasificacion": "52c598b580b4849d",
    "partidos": [
     {
      "id": "98184",
@@ -2181,9 +2197,29 @@
      "clubVisitante": "206572593",
      "dia": "2026-11-28",
      "hora": "12:30",
-     "estado": "Pendiente",
-     "marcador": null,
-     "sets": [],
+     "estado": "Finalizado",
+     "marcador": [
+      1,
+      3
+     ],
+     "sets": [
+      [
+       15,
+       25
+      ],
+      [
+       25,
+       21
+      ],
+      [
+       11,
+       25
+      ],
+      [
+       22,
+       25
+      ]
+     ],
      "campo": "I.E.S. AS LAGOAS",
      "lugar": null
     },
@@ -2385,113 +2421,113 @@
    "clasificacion": [
     {
      "pos": 1,
-     "equipo": "BREIJO ARQUITECTURA E INGENIERIA XIRIA VOLEI",
-     "club": "206572607",
-     "pt": 17,
-     "pj": 6,
-     "pg": 6,
-     "pp": 0,
-     "sf": 18,
-     "sc": 3
-    },
-    {
-     "pos": 2,
      "equipo": "XAV CAMBADOS AZUL",
      "club": "206572588",
-     "pt": 16,
-     "pj": 6,
-     "pg": 5,
+     "pt": 19,
+     "pj": 7,
+     "pg": 6,
      "pp": 1,
-     "sf": 17,
+     "sf": 20,
      "sc": 5
     },
     {
-     "pos": 3,
+     "pos": 2,
      "equipo": "CLUB VIGO VOLEIBOL",
      "club": "206572606",
-     "pt": 15,
-     "pj": 6,
-     "pg": 5,
+     "pt": 18,
+     "pj": 7,
+     "pg": 6,
      "pp": 1,
-     "sf": 16,
+     "sf": 19,
      "sc": 3
+    },
+    {
+     "pos": 3,
+     "equipo": "BREIJO ARQUITECTURA E INGENIERIA XIRIA VOLEI",
+     "club": "206572607",
+     "pt": 17,
+     "pj": 7,
+     "pg": 6,
+     "pp": 1,
+     "sf": 18,
+     "sc": 6
     },
     {
      "pos": 4,
      "equipo": "A TABERNA VOLEIBOL RIVEIRA",
      "club": "206572608",
-     "pt": 13,
-     "pj": 6,
-     "pg": 4,
+     "pt": 16,
+     "pj": 7,
+     "pg": 5,
      "pp": 2,
-     "sf": 16,
+     "sf": 19,
      "sc": 9
     },
     {
      "pos": 5,
      "equipo": "COLEGIO LICEO LA PAZ",
      "club": "206572593",
-     "pt": 7,
-     "pj": 6,
-     "pg": 3,
+     "pt": 10,
+     "pj": 7,
+     "pg": 4,
      "pp": 3,
-     "sf": 11,
-     "sc": 15
+     "sf": 14,
+     "sc": 16
     },
     {
      "pos": 6,
-     "equipo": "CV CIUDAD DE A CORUÑA JF B",
-     "club": "206572595",
-     "pt": 6,
-     "pj": 6,
+     "equipo": "CLUB VOLEIBOL SANTIAGO",
+     "club": "206572589",
+     "pt": 7,
+     "pj": 7,
      "pg": 2,
-     "pp": 4,
-     "sf": 8,
-     "sc": 14
+     "pp": 5,
+     "sf": 10,
+     "sc": 17
     },
     {
      "pos": 7,
-     "equipo": "DOMPAVOLEI XF1",
-     "club": "206572580",
-     "pt": 4,
-     "pj": 5,
-     "pg": 1,
-     "pp": 4,
-     "sf": 5,
-     "sc": 12
+     "equipo": "CV CIUDAD DE A CORUÑA JF B",
+     "club": "206572595",
+     "pt": 6,
+     "pj": 7,
+     "pg": 2,
+     "pp": 5,
+     "sf": 9,
+     "sc": 17
     },
     {
      "pos": 8,
-     "equipo": "CLUB VOLEIBOL SANTIAGO",
-     "club": "206572589",
+     "equipo": "DOMPAVOLEI XF1",
+     "club": "206572580",
      "pt": 4,
      "pj": 6,
      "pg": 1,
      "pp": 5,
-     "sf": 7,
-     "sc": 16
+     "sf": 6,
+     "sc": 15
     },
     {
      "pos": 9,
      "equipo": "ACEITES ABRIL CVO JUV. AZUL FEM",
      "club": "206572597",
      "pt": 3,
-     "pj": 5,
+     "pj": 6,
      "pg": 1,
-     "pp": 4,
+     "pp": 5,
      "sf": 6,
-     "sc": 14
+     "sc": 17
     },
     {
      "pos": 10,
      "equipo": "COSVAMA - MANIOTAS XF",
      "club": "206572587",
      "pt": 2,
-     "pj": 6,
+     "pj": 7,
      "pg": 1,
-     "pp": 5,
+     "pp": 6,
      "sf": 4,
-     "sc": 17
+     "sc": 20
     }
    ]
   },
@@ -2502,10 +2538,10 @@
    "equipos": [
     "DOMPAVOLEI IF1"
    ],
-   "consultado": "2026-11-26 09:34",
+   "consultado": "2026-11-30 12:17",
    "terminado": false,
-   "firma": "28b44673d9034560",
-   "firma_clasificacion": "28b44673d9034560",
+   "firma": "33e9520f1daadeb2",
+   "firma_clasificacion": "33e9520f1daadeb2",
    "partidos": [
     {
      "id": "98364",
@@ -2743,9 +2779,29 @@
      "clubVisitante": "206572599",
      "dia": "2026-11-28",
      "hora": "10:30",
-     "estado": "Pendiente",
-     "marcador": null,
-     "sets": [],
+     "estado": "Finalizado",
+     "marcador": [
+      1,
+      3
+     ],
+     "sets": [
+      [
+       4,
+       25
+      ],
+      [
+       14,
+       25
+      ],
+      [
+       25,
+       21
+      ],
+      [
+       17,
+       25
+      ]
+     ],
      "campo": "I.E.S. AS LAGOAS",
      "lugar": null
     },
@@ -2949,111 +3005,111 @@
      "pos": 1,
      "equipo": "XAV CAMBADOS AZUL",
      "club": "206572588",
-     "pt": 16,
-     "pj": 6,
-     "pg": 5,
+     "pt": 19,
+     "pj": 7,
+     "pg": 6,
      "pp": 1,
-     "sf": 17,
-     "sc": 3
+     "sf": 20,
+     "sc": 4
     },
     {
      "pos": 2,
      "equipo": "CLUB VOLEIBOL NOIA",
      "club": "206572604",
-     "pt": 15,
-     "pj": 6,
-     "pg": 5,
+     "pt": 18,
+     "pj": 7,
+     "pg": 6,
      "pp": 1,
-     "sf": 15,
+     "sf": 18,
      "sc": 7
     },
     {
      "pos": 3,
      "equipo": "ALDEBARAN SAN SADURNIÑO",
      "club": "206572609",
-     "pt": 14,
-     "pj": 6,
-     "pg": 5,
+     "pt": 17,
+     "pj": 7,
+     "pg": 6,
      "pp": 1,
-     "sf": 16,
-     "sc": 9
+     "sf": 19,
+     "sc": 10
     },
     {
      "pos": 4,
      "equipo": "XUVENIL TEIS A",
      "club": "206572585",
      "pt": 12,
-     "pj": 6,
+     "pj": 7,
      "pg": 4,
-     "pp": 2,
-     "sf": 14,
-     "sc": 10
+     "pp": 3,
+     "sf": 15,
+     "sc": 13
     },
     {
      "pos": 5,
      "equipo": "CLUB VIGO VOLEIBOL",
      "club": "206572606",
-     "pt": 9,
-     "pj": 6,
-     "pg": 3,
+     "pt": 11,
+     "pj": 7,
+     "pg": 4,
      "pp": 3,
-     "sf": 12,
-     "sc": 10
+     "sf": 15,
+     "sc": 12
     },
     {
      "pos": 6,
      "equipo": "CV CIUDAD DE A CORUÑA INFANTIL B",
      "club": "206572595",
      "pt": 9,
-     "pj": 6,
+     "pj": 7,
      "pg": 3,
-     "pp": 3,
-     "sf": 12,
-     "sc": 12
+     "pp": 4,
+     "sf": 13,
+     "sc": 15
     },
     {
      "pos": 7,
      "equipo": "SEI SAN NARCISO IF",
      "club": "206572677",
-     "pt": 7,
-     "pj": 6,
+     "pt": 8,
+     "pj": 7,
      "pg": 2,
-     "pp": 4,
-     "sf": 10,
-     "sc": 13
+     "pp": 5,
+     "sf": 12,
+     "sc": 16
     },
     {
      "pos": 8,
-     "equipo": "DOMPAVOLEI IF1",
-     "club": "206572580",
-     "pt": 5,
-     "pj": 6,
+     "equipo": "JEALSA BOIRO VOLEIBOL",
+     "club": "206572599",
+     "pt": 6,
+     "pj": 7,
      "pg": 2,
-     "pp": 4,
+     "pp": 5,
      "sf": 9,
-     "sc": 15
+     "sc": 17
     },
     {
      "pos": 9,
-     "equipo": "JEALSA BOIRO VOLEIBOL",
-     "club": "206572599",
-     "pt": 3,
-     "pj": 6,
-     "pg": 1,
+     "equipo": "DOMPAVOLEI IF1",
+     "club": "206572580",
+     "pt": 5,
+     "pj": 7,
+     "pg": 2,
      "pp": 5,
-     "sf": 6,
-     "sc": 16
+     "sf": 10,
+     "sc": 18
     },
     {
      "pos": 10,
      "equipo": "RIBEIRA SACRA B",
      "club": "206572586",
      "pt": 0,
-     "pj": 6,
+     "pj": 7,
      "pg": 0,
-     "pp": 6,
+     "pp": 7,
      "sf": 2,
-     "sc": 18
+     "sc": 21
     }
    ]
   },
@@ -3064,10 +3120,10 @@
    "equipos": [
     "DOMPAVOLEI CF1"
    ],
-   "consultado": "2026-11-26 09:34",
+   "consultado": "2026-11-30 12:17",
    "terminado": false,
-   "firma": "44df5fab1ef2e8d9",
-   "firma_clasificacion": "44df5fab1ef2e8d9",
+   "firma": "06a82d2e83b1eec5",
+   "firma_clasificacion": "06a82d2e83b1eec5",
    "partidos": [
     {
      "id": "98634",
@@ -3547,11 +3603,11 @@
      "pos": 1,
      "equipo": "CLUB VOLEIBOL SANTIAGO",
      "club": "206572589",
-     "pt": 18,
-     "pj": 6,
-     "pg": 6,
+     "pt": 21,
+     "pj": 7,
+     "pg": 7,
      "pp": 0,
-     "sf": 18,
+     "sf": 21,
      "sc": 2
     },
     {
@@ -3559,14 +3615,25 @@
      "equipo": "MANIOTAS CF AZUL",
      "club": "206572587",
      "pt": 17,
-     "pj": 6,
+     "pj": 7,
      "pg": 6,
-     "pp": 0,
-     "sf": 18,
-     "sc": 5
+     "pp": 1,
+     "sf": 19,
+     "sc": 8
     },
     {
      "pos": 3,
+     "equipo": "EMEVE COLEXIO SAN LORENZO CF",
+     "club": "206572578",
+     "pt": 15,
+     "pj": 7,
+     "pg": 5,
+     "pp": 2,
+     "sf": 16,
+     "sc": 8
+    },
+    {
+     "pos": 4,
      "equipo": "DOMPAVOLEI CF1",
      "club": "206572580",
      "pt": 13,
@@ -3577,48 +3644,37 @@
      "sc": 12
     },
     {
-     "pos": 4,
-     "equipo": "EMEVE COLEXIO SAN LORENZO CF",
-     "club": "206572578",
-     "pt": 12,
-     "pj": 6,
-     "pg": 4,
-     "pp": 2,
-     "sf": 13,
-     "sc": 8
-    },
-    {
      "pos": 5,
      "equipo": "VOLEIBOL DUMBRIA",
      "club": "206572591",
-     "pt": 10,
-     "pj": 6,
-     "pg": 3,
+     "pt": 13,
+     "pj": 7,
+     "pg": 4,
      "pp": 3,
-     "sf": 13,
-     "sc": 9
+     "sf": 16,
+     "sc": 10
     },
     {
      "pos": 6,
      "equipo": "EXCAVACIONES DARIO VOLEY RIVEIRA CADETE AZUL",
      "club": "206572608",
-     "pt": 8,
-     "pj": 6,
-     "pg": 3,
+     "pt": 11,
+     "pj": 7,
+     "pg": 4,
      "pp": 3,
-     "sf": 10,
-     "sc": 11
+     "sf": 13,
+     "sc": 12
     },
     {
      "pos": 7,
      "equipo": "CLUB VOLEIBOL PONTEVEDRA CF2",
      "club": "206572577",
      "pt": 7,
-     "pj": 6,
+     "pj": 7,
      "pg": 2,
-     "pp": 4,
-     "sf": 9,
-     "sc": 12
+     "pp": 5,
+     "sf": 10,
+     "sc": 15
     },
     {
      "pos": 8,
@@ -3636,22 +3692,22 @@
      "equipo": "C.V. NARON VOLEA B",
      "club": "206572598",
      "pt": 1,
-     "pj": 6,
+     "pj": 7,
      "pg": 0,
-     "pp": 6,
+     "pp": 7,
      "sf": 2,
-     "sc": 18
+     "sc": 21
     },
     {
      "pos": 10,
      "equipo": "XAV CAMBADOS BRANCO",
      "club": "206572588",
      "pt": 0,
-     "pj": 6,
+     "pj": 7,
      "pg": 0,
-     "pp": 6,
+     "pp": 7,
      "sf": 1,
-     "sc": 18
+     "sc": 21
     }
    ]
   },
@@ -3908,7 +3964,7 @@
    "equipos": [
     "DOMPAVOLEI CF1"
    ],
-   "consultado": "2026-11-26 09:34",
+   "consultado": "2026-11-30 12:17",
    "terminado": true,
    "firma": "2c76b8ad5837864a",
    "firma_clasificacion": "2c76b8ad5837864a",
