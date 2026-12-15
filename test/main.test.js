@@ -1236,14 +1236,30 @@ test('el workflow: primero mira si la máquina llega a la federación (robots.tx
   assert.match(script, /echo "llega=true" >> "\$GITHUB_OUTPUT"/);
   assert.match(script, /echo "llega=false" >> "\$GITHUB_OUTPUT"/);
   assert.doesNotMatch(script, /exit 1/);   // una máquina bloqueada no es un fallo nuestro
-  // Llegue o no, se genera y se publica: ningún paso se salta. El único con condición es el último, la alarma, que así no
-  // impide publicar (ni las horas que ponen los entrenadores).
+  // Llegue o no, se genera y se publica: ningún paso se salta. Solo tienen condición los de desplegar otra vez si el
+  // despliegue falla y el último, la alarma, que así no impide publicar (ni las horas que ponen los entrenadores).
   assert.match(pasos.find((p) => /id: generar\n/.test(p)), /\n[ \t]+LLEGA: \$\{\{ steps\.sonda\.outputs\.llega \}\}\n/);
   assert.equal(nombre(pasos.at(-1)), 'Avisar si el calendario está parado');
   assert.match(pasos.at(-1), /\n[ \t]+if: steps\.generar\.outputs\.parado == 'true'\n/);
-  for (const p of pasos.slice(0, -1)) assert.doesNotMatch(p, /\n[ \t]+if:/, nombre(p));
+  const conCondicion = pasos.slice(0, -1).filter((p) => /\n[ \t]+if:/.test(p)).map(nombre);
+  assert.deepEqual(conCondicion, ['Esperar para desplegar otra vez', 'despliegue2']);
   // La prueba de red (temporal) ya no está.
   assert.equal(existsSync(join(REPO, '.github', 'workflows', 'diagnostico-red.yml')), false);
+});
+
+test('el workflow: si GitHub aún no ve el paquete recién subido y el despliegue falla, se espera y se despliega otra vez, sin subirlo de nuevo', () => {
+  const workflow = readFileSync(join(REPO, '.github', 'workflows', 'calendario.yml'), 'utf8').replace(/\r\n/g, '\n');
+  const pasos = workflow.slice(workflow.indexOf('    steps:\n')).split(/\n(?=      - )/).slice(1).map((p) => p.replace(/^ *#.*\n?/gm, '').trim());
+  const i = pasos.findIndex((p) => p.startsWith('- uses: actions/upload-pages-artifact@'));
+  const SI = "if: steps.despliegue.outcome == 'failure'";
+  assert.deepEqual(pasos.slice(i + 1, i + 4).map((p) => p.replace(/\n +/g, '\n')), [
+    '- id: despliegue\ncontinue-on-error: true\nuses: actions/deploy-pages@v5',
+    `- name: Esperar para desplegar otra vez\n${SI}\nrun: sleep 30`,
+    `- id: despliegue2\n${SI}\nuses: actions/deploy-pages@v5`,
+  ]);
+  // El paquete se sube una sola vez: con dos del mismo nombre en la ejecución, el despliegue también falla.
+  assert.equal(workflow.split('upload-pages-artifact@').length, 2);
+  assert.match(workflow, /\n[ \t]+url: \$\{\{ steps\.despliegue\.outputs\.page_url \|\| steps\.despliegue2\.outputs\.page_url \}\}\n/);
 });
 
 // Los scripts de verdad de «Generar calendario» y de la alarma, con node y date de mentira (funciones de bash).
