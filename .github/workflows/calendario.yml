@@ -44,7 +44,7 @@ jobs:
     timeout-minutes: 15           # normalmente menos de 1 min; las páginas de los grupos dejan de pedirse a los 5 min
     environment:
       name: github-pages
-      url: ${{ steps.despliegue.outputs.page_url }}
+      url: ${{ steps.despliegue.outputs.page_url || steps.despliegue2.outputs.page_url }}
     env:
       TZ: Europe/Madrid
     steps:
@@ -123,7 +123,19 @@ jobs:
         with:
           path: web
 
+      # GitHub tarda a veces en ver el paquete que se acaba de subir, y el despliegue falla con «No artifacts named
+      # "github-pages"» (incidencia 451 de actions/deploy-pages; aquí, el 26/11 y el 15/12/2026). El paquete está bien: se
+      # espera y se despliega otra vez. Relanzar la ejecución no sirve: subiría otro con el mismo nombre y fallaría igual.
       - id: despliegue
+        continue-on-error: true
+        uses: actions/deploy-pages@v5
+
+      - name: Esperar para desplegar otra vez
+        if: steps.despliegue.outcome == 'failure'
+        run: sleep 30
+
+      - id: despliegue2
+        if: steps.despliegue.outcome == 'failure'
         uses: actions/deploy-pages@v5
 
       # Guarda la lista de partidos (y los tiempos de viaje, la copia de la temporada anterior y
