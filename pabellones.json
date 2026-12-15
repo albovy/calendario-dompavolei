@@ -431,6 +431,18 @@
         "origen": "42.3442759,-7.8713948",
         "fecha": "2026-10-09"
     },
+    "RESTOLLAL - PISTA 2": {
+        "id_campo": "",
+        "municipio": "SANTIAGO DE COMPOSTELA",
+        "direccion": "RÚA DE EMILIO E MANUEL, 3, 15702 SANTIAGO DE COMPOSTELA, A CORUÑA",
+        "lat": 42.8634002,
+        "lon": -8.5449149,
+        "km": 100.2,
+        "minutos_coche": 69,
+        "fuente": "osrm",
+        "origen": "42.3442759,-7.8713948",
+        "fecha": "2026-12-15"
+    },
     "RESTOLLAL - PISTA CENTRAL": {
         "id_campo": "53",
         "municipio": "SANTIAGO DE COMPOSTELA",

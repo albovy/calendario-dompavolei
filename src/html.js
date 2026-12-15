@@ -62,11 +62,13 @@ function datosPabellones(partidos, pabellones) {
 }
 
 // Los datos de la página (el JSON de <script id="datos">), sin el escudo (lo añade crearHtml).
-// generado: { pared, utc } (o directamente el Date de pared). salidas: el de configSalidas o null.
-// pabellones: la caché de resolverPabellones o null. pedirBus: el de configPedirBus o null.
+// generado: { pared, utc } (o directamente el Date de pared). datosDe: Date de pared de los datos si no son de ahora
+// (se usa lo guardado), o null: es lo que la página dice en «actualizados el». caduca: Date de
+// pared a partir de la cual la página avisa de que los datos están viejos, o null (ver actualizarFederacion).
+// salidas: el de configSalidas o null. pabellones: la caché de resolverPabellones o null. pedirBus: el de configPedirBus o null.
 // clasificaciones: las de clasificaciones() de resultados.js. edicion: el de configEdicion (manuales.js) o null.
 // insta: el de prepararInstagram (instagram.js) o null.
-function datosPagina({ partidos, equipos, nombreClub, nombreCorto, temporada, ics, xlsx, generado, urlPublicada,
+function datosPagina({ partidos, equipos, nombreClub, nombreCorto, temporada, ics, xlsx, generado, datosDe = null, caduca = null, urlPublicada,
   salidas, pabellones, pedirBus, duracion, clasificaciones = [], edicion = null, insta = null }) {
   const pared = generado instanceof Date ? generado : generado.pared;
   const bus = pedirBus ? { ...pedirBus, dur: aEntero(duracion) } : null;
@@ -82,7 +84,9 @@ function datosPagina({ partidos, equipos, nombreClub, nombreCorto, temporada, ic
     club: txt(nombreClub),
     corto: txt(nombreCorto),
     temporada: txt(temporada),
-    generado: fmt(pared, 'dd/MM/yyyy HH:mm'),
+    generado: fmt(datosDe ?? pared, 'dd/MM/yyyy HH:mm'),
+    copia: Boolean(datosDe),
+    caduca: caduca ? `${fmt(caduca, 'yyyy-MM-dd')}T${fmt(caduca, 'HH:mm')}` : '',
     ics: txt(ics),
     xlsx: txt(xlsx),
     pub: pub ? { base: pub[1], ics: pub[2] } : null,

@@ -207,7 +207,7 @@ export function leerClasificacion(html) {
 // Marcas de tiempo de resultados.json: "aaaa-mm-dd HH:mm", hora de Galicia.
 export function marca(d) { return fmt(d, 'yyyy-MM-dd HH:mm'); }
 
-function leerMarca(texto) {
+export function leerMarca(texto) {
   const m = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})$/.exec(txt(texto));
   return m ? fechaValida(...m.slice(1).map(Number)) : null;
 }

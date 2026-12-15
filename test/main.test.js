@@ -9,12 +9,13 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { inflateRawSync } from 'node:zlib';
 import {
   duracionConfig, fechaParametro, leerConfig, leerOpciones, mostrarError, nuevoRango, principal, rangoTemporada,
   resolverClubs, temporadaAnterior,
 } from '../src/main.js';
 import { configPedirBus, configSalidas } from '../src/salidas.js';
-import { fechaPared, fmt } from '../src/util.js';
+import { ahoraMadrid, anioTemporada, fechaPared, fmt } from '../src/util.js';
 
 const REPO = fileURLToPath(new URL('..', import.meta.url));
 
@@ -86,19 +87,20 @@ function comprobarReglas(pedidas, listar) {
 }
 
 // Ejecuta el programa entero (principal) con la federación simulada y el reloj simulado, sin escribir en la consola.
-// Devuelve { error (null si todo fue bien), consola, pedidas }. Comprueba siempre las reglas de red.
+// Devuelve { error (null si todo fue bien), resultado, consola, pedidas }. Comprueba siempre las reglas de red.
 async function ejecutar(t, responder, args, ahora) {
   const pedidas = [];
   let error = null;
+  let resultado;
   const [, consola] = await enSilencio(async () => {
     try {
-      await sinEsperas(t, () => conFetch(responder, () => principal(args, ahora), pedidas));
+      resultado = await sinEsperas(t, () => conFetch(responder, () => principal(args, ahora), pedidas));
     } catch (e) {
       error = e;
     }
   });
   comprobarReglas(pedidas, args.includes('--listar-clubs'));
-  return { error, consola, pedidas };
+  return { error, resultado, consola, pedidas };
 }
 
 // Como ejecutar, pero un error del programa hace fallar la prueba.
@@ -183,6 +185,15 @@ function rechazo(codigo) { return () => codigo; }
 
 function eventos(ruta) { return readFileSync(ruta, 'utf8').split('\r\n').filter((l) => l === 'BEGIN:VEVENT').length; }
 
+// La hoja del Excel: se busca en el directorio del .zip, que está al final, y de ahí sale dónde empieza.
+function hojaExcel(ruta) {
+  const zip = readFileSync(ruta);
+  const nombre = 'xl/worksheets/sheet1.xml';
+  const entrada = zip.lastIndexOf(nombre) - 46;
+  const inicio = zip.readUInt32LE(entrada + 42) + 30 + nombre.length;
+  return inflateRawSync(zip.subarray(inicio, inicio + zip.readUInt32LE(entrada + 20))).toString('utf8');
+}
+
 // Lo que hay en una carpeta (archivos y su contenido), para ver que no cambia nada.
 function contenido(dir) {
   const r = {};
@@ -203,6 +214,8 @@ test('opciones de la línea de comandos', () => {
   assert.equal(op.temporada, '2026-27');
   assert.equal(op.sinEquipos, true);
   assert.equal(op.listarClubs, false);
+  assert.equal(op.sinConexion, false);
+  assert.equal(leerOpciones(['--sin-conexion']).sinConexion, true);
   assert.equal(op.duracionMinutos, 90);
   assert.equal(op.salida, '');
   assert.throws(() => leerOpciones(['--no-existe']), /Opciones no válidas/);
@@ -416,7 +429,8 @@ test('la federación da 403 y la copia es reciente: se publica con aviso, sin re
     const r = await generar(t, rechazo(403), args, new Date('2026-11-06T18:00:00Z'));
     assert.equal(r.pedidas.length, 1);
     assert.ok(r.consola.includes('  ! No se pudo actualizar el grupo 1001 (DOMPAVOLEI IF1) desde la federación (respuesta 403 '
-      + 'Forbidden). Hasta la próxima ejecución se usa lo guardado, de hace menos de 48 horas.'), r.consola.join('\n'));
+      + 'Forbidden). Hasta la próxima ejecución se usa lo guardado, del 05/11/2026 20:00.'), r.consola.join('\n'));
+    assert.deepEqual(r.resultado, { parado: false });
     assert.equal(eventos(join(salida, 'cal.ics')), 2);
     assert.equal(readFileSync(join(dir, 'resultados.json'), 'utf8'), guardado);
   } finally {
@@ -424,23 +438,108 @@ test('la federación da 403 y la copia es reciente: se publica con aviso, sin re
   }
 });
 
-test('la federación da 403 y la copia es vieja: error y no se escribe nada', async (t) => {
+test('la federación da 403 y la copia es vieja: se publica igual, la página dice de cuándo son los datos y el programa dice que está parado', async (t) => {
   const dir = carpetaConConfig();
   try {
     const salida = join(dir, 'salida');
-    const historial = join(dir, 'historial', 'partidos.txt');
-    const args = ['--config', dir, '--salida', salida, '--historial', historial];
+    const args = ['--config', dir, '--salida', salida, '--nombre-base', 'cal', '--historial', join(dir, 'historial', 'partidos.txt')];
     const filas = [fila('2026-11-08 11:30:00', 'DOMPAVOLEI IF1', 'RIVAL', DOMPA, '1')];
-    await generar(t, soloPartidos(filas), args, new Date('2026-11-01T10:00:00Z'));
+    const leido = await generar(t, soloPartidos(filas), args, new Date('2026-11-01T10:00:00Z'));
+    assert.deepEqual(leido.resultado, { parado: false });
+    const guardado = readFileSync(join(dir, 'resultados.json'), 'utf8');
     rmSync(salida, { recursive: true, force: true });
-    rmSync(join(dir, 'historial'), { recursive: true, force: true });
+    const r = await generar(t, rechazo(403), args, new Date('2026-11-06T18:00:00Z'));
+    assert.deepEqual([r.resultado, r.pedidas.length], [{ parado: true }, 1]);
+    assert.ok(r.consola.includes('  ! Lleva 48 horas o más sin actualizarse: el grupo 1001 (DOMPAVOLEI IF1).'), r.consola.join('\n'));
+    assert.equal(eventos(join(salida, 'cal.ics')), 1);
+    assert.match(readFileSync(join(salida, 'cal.html'), 'utf8'), /"generado":"01\/11\/2026 11:00","copia":true,"caduca":"2026-11-03T11:00"/);
+    assert.equal(readFileSync(join(dir, 'resultados.json'), 'utf8'), guardado);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('la federación falla y no hay nada guardado de esta temporada: error que dice qué ha pasado, y no se escribe nada (tampoco se publica la temporada anterior en su lugar)', async (t) => {
+  const dir = carpetaConConfig();
+  try {
+    writeFileSync(join(dir, 'temporada-anterior.json'), JSON.stringify({
+      temporada: '2025/26', anio: 2025, clubs: [DOMPA], partidos: [fila('2025-10-04 11:00:00', 'DOMPAVOLEI IF1', 'RIVAL', DOMPA, '1')],
+    }));
     const antes = contenido(dir);
-    const r = await ejecutar(t, rechazo(403), args, new Date('2026-11-06T18:00:00Z'));
-    assert.equal(r.error.message, 'No se pudo actualizar el grupo 1001 (DOMPAVOLEI IF1) desde la federación (respuesta 403 '
-      + 'Forbidden).\n    No hay una copia de menos de 48 horas de: el grupo 1001 (DOMPAVOLEI IF1). No se ha cambiado ningún archivo.');
-    assert.equal(r.pedidas.length, 1);
-    assert.deepEqual(contenido(dir), antes);
-    assert.equal(existsSync(salida), false);
+    for (const ahora of ['2026-09-27T08:17:00Z', '2026-11-06T18:00:00Z']) {
+      for (const [responder, mas, que] of [
+        [rechazo(403), [], 'No se pudo actualizar el grupo 1001 (DOMPAVOLEI IF1) desde la federación (respuesta 403 Forbidden)'],
+        [() => { throw new Error('no debería pedir nada'); }, ['--sin-conexion'], 'Esta máquina no conecta con la federación'],
+      ]) {
+        const r = await ejecutar(t, responder, ['--config', dir, '--salida', join(dir, 'salida'), ...mas], new Date(ahora));
+        assert.equal(r.error?.message, `${que}.\n    En resultados.json no hay nada guardado del club con lo que seguir. No se ha cambiado ningún archivo.`);
+        assert.deepEqual(contenido(dir), antes);
+      }
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('--sin-conexion: publica lo guardado sin pedir nada a la federación, y la página dice de cuándo son los datos', async (t) => {
+  const dir = carpetaConConfig();
+  try {
+    const salida = join(dir, 'salida');
+    const args = ['--config', dir, '--salida', salida, '--nombre-base', 'cal'];
+    const fechas = () => /"generado":"[^"]*","copia":[^,]*,"caduca":"[^"]*"/.exec(readFileSync(join(salida, 'cal.html'), 'utf8'))[0];
+    const filas = [fila('2026-11-08 11:30:00', 'DOMPAVOLEI IF1', 'RIVAL', DOMPA, '1'), fila('2026-11-15 12:00:00', 'RIVAL', 'DOMPAVOLEI IF1', '1', DOMPA)];
+    await generar(t, soloPartidos(filas), args, new Date('2026-11-05T19:00:00Z'));
+    assert.equal(fechas(), '"generado":"05/11/2026 20:00","copia":false,"caduca":"2026-11-07T20:00"');
+    const guardado = readFileSync(join(dir, 'resultados.json'), 'utf8');
+    rmSync(salida, { recursive: true, force: true });
+    const r = await generar(t, () => { throw new Error('no debería pedir nada'); }, [...args, '--sin-conexion'], new Date('2026-11-06T18:00:00Z'));
+    assert.deepEqual([r.pedidas, r.resultado], [[], { parado: false }]);
+    assert.equal(eventos(join(salida, 'cal.ics')), 2);
+    // No «actualizados el 06/11/2026 19:00», que es cuándo se ha generado: los datos son de antes.
+    assert.equal(fechas(), '"generado":"05/11/2026 20:00","copia":true,"caduca":"2026-11-07T20:00"');
+    assert.match(readFileSync(join(salida, 'cal.ics'), 'utf8'), /^DTSTAMP:20261106T180000Z/m);
+    assert.equal(readFileSync(join(dir, 'resultados.json'), 'utf8'), guardado);
+    assert.match(hojaExcel(join(salida, 'cal.xlsx')), / · datos del 05\/11\/2026 20:00 · /);
+    assert.ok(r.consola.includes('  Sin conexión con la federación: se usan los partidos guardados en resultados.json...'), r.consola.join('\n'));
+    // --listar-clubs tampoco pide nada (el listado oficial, tampoco), ni con todos los grupos terminados (sin ninguno que pedir).
+    const listar = async (ahora) => {
+      const l = await generar(t, () => { throw new Error('no debería pedir nada'); }, ['--config', dir, '--listar-clubs', '--sin-conexion'], ahora);
+      assert.deepEqual(l.pedidas, []);
+      assert.ok(l.consola.includes('  ! No se descarga el listado oficial de clubs: esta máquina no conecta con la federación.'), l.consola.join('\n'));
+    };
+    await listar(new Date('2026-11-06T18:00:00Z'));
+    await generar(t, soloPartidos(filas.map((f) => ({ ...f, estado: 'Finalizado', marcador: [3, 0] }))), args, new Date('2026-11-15T19:00:00Z'));
+    assert.equal(JSON.parse(readFileSync(join(dir, 'resultados.json'), 'utf8')).grupos['1001'].terminado, true);
+    await listar(new Date('2026-11-16T18:00:00Z'));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('«node src/main.js» acaba con 3 si ha generado el calendario con datos de 48 horas o más (calendario.yml avisa), y con 0 si son recientes', async (t) => {
+  const dir = carpetaConConfig();
+  try {
+    const anio = anioTemporada(ahoraMadrid(new Date()));
+    const filas = [fila(`${anio + 1}-01-16 11:30:00`, 'DOMPAVOLEI IF1', 'RIVAL', DOMPA, '1')];
+    await generar(t, soloPartidos(filas), ['--config', dir, '--salida', join(dir, 'salida')], new Date());
+    const entorno = { ...process.env };
+    delete entorno.CALENDARIO_DETALLE;
+    // Con la red cortada: si el programa pidiera algo, acabaría con 99.
+    const sinRed = 'data:text/javascript,globalThis.fetch=()=>process.exit(99)';
+    const programa = (...args) => spawnSync(process.execPath, ['--import', sinRed, 'src/main.js', '--config', dir, '--sin-conexion', ...args],
+      { cwd: REPO, encoding: 'utf8', env: entorno });
+    const correr = () => {
+      rmSync(join(dir, 'salida'), { recursive: true, force: true });
+      const r = programa('--salida', join(dir, 'salida'), '--nombre-base', 'cal');
+      assert.equal(eventos(join(dir, 'salida', 'cal.ics')), 1, r.stdout + r.stderr);
+      return r.status;
+    };
+    assert.equal(correr(), 0);
+    const ruta = join(dir, 'resultados.json');
+    writeFileSync(ruta, readFileSync(ruta, 'utf8').replace(/"consultado": "[^"]+"/g, '"consultado": "2020-01-01 00:00"'));
+    assert.equal(correr(), 3);
+    // --listar-clubs no genera nada: no hay nada que avisar.
+    assert.equal(programa('--listar-clubs').status, 0);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -1108,16 +1207,19 @@ test('el workflow: lo lanzan cron-job.org, el botón y los cambios subidos; sin 
   // ejecución falla, ya lo hará la de la hora siguiente.
   assert.doesNotMatch(workflow, /^[ \t]+schedule:|cron:/m);
   assert.doesNotMatch(workflow, /gh workflow run|intento|actions: write|generar\.log/);
-  assert.match(workflow, /- name: Generar calendario\n[ \t]+if: steps\.sonda\.outputs\.llega == 'true'\n[ \t]+run: node src\/main\.js --salida web --nombre-base calendario --historial historial\/partidos\.txt\n/);
+  assert.match(workflow, /node src\/main\.js --salida web --nombre-base calendario --historial historial\/partidos\.txt /);
+  // Lo que guarda el bot: si mientras tanto alguien ha subido algo, se pone encima (si se perdiera, una ejecución sin
+  // conexión volvería a publicar los datos de antes).
+  assert.match(pasoRun(workflow, 'Guardar historial de cambios'), /\n[ \t]+git push \|\| \{ git pull -q --rebase && git push; \}\n/);
   // Una ejecución que se queda atascada (el 26/09/2026, 10 horas esperando máquina) no bloquea las
   // siguientes: la nueva cancela a la que siga en marcha. Y ninguna pasa de 15 minutos.
   assert.match(workflow, /^concurrency:\n[ \t]+group: pages\n[ \t]+cancel-in-progress: true$/m);
-  // En macOS: el servidor de la federación descarta las conexiones de parte de las máquinas Linux de GitHub
-  // (Azure); las macOS salen por otras direcciones (diagnóstico del 28/09/2026: 5 de 5 llegaron).
-  assert.match(workflow, /^[ \t]+publicar:\n[ \t]+runs-on: macos-latest\n[ \t]+timeout-minutes: 15\b/m);
+  // En Linux: las macOS solo se usaban porque llegaban a la federación; desde el 26/11/2026 no llega ninguna, y a veces
+  // no hay macOS libres y GitHub cancela la ejecución (26 entre el 30/11 y el 15/12/2026).
+  assert.match(workflow, /^[ \t]+publicar:\n[ \t]+runs-on: ubuntu-latest\n[ \t]+timeout-minutes: 15\b/m);
 });
 
-test('el workflow: primero mira si la máquina llega a la federación (robots.txt, con el User-Agent del programa); si no, termina sin error y con un aviso', () => {
+test('el workflow: primero mira si la máquina llega a la federación (robots.txt, con el User-Agent del programa); si no, publica lo guardado', () => {
   const workflow = readFileSync(join(REPO, '.github', 'workflows', 'calendario.yml'), 'utf8').replace(/\r\n/g, '\n');
   const pasos = workflow.slice(workflow.indexOf('    steps:\n')).split(/\n(?=      - )/).slice(1);
   const nombre = (p) => (/- (?:name: |uses: |id: )([^\n]+)/.exec(p) || [])[1];
@@ -1133,14 +1235,34 @@ test('el workflow: primero mira si la máquina llega a la federación (robots.tx
   assert.doesNotMatch(curl, / -H |--header|client-token|cookie/i);
   assert.match(script, /echo "llega=true" >> "\$GITHUB_OUTPUT"/);
   assert.match(script, /echo "llega=false" >> "\$GITHUB_OUTPUT"/);
-  assert.match(script, /::warning::[^\n]*federación/);
   assert.doesNotMatch(script, /exit 1/);   // una máquina bloqueada no es un fallo nuestro
-  // Todo lo demás, solo si llega (así una bloqueada no publica nada ni deja la web a medias).
-  for (const p of pasos.slice(sonda + 1)) {
-    assert.match(p, /\n[ \t]+if: steps\.sonda\.outputs\.llega == 'true'\n/, nombre(p));
-  }
+  // Llegue o no, se genera y se publica: ningún paso se salta. El único con condición es el último, la alarma, que así no
+  // impide publicar (ni las horas que ponen los entrenadores).
+  assert.match(pasos.find((p) => /id: generar\n/.test(p)), /\n[ \t]+LLEGA: \$\{\{ steps\.sonda\.outputs\.llega \}\}\n/);
+  assert.equal(nombre(pasos.at(-1)), 'Avisar si el calendario está parado');
+  assert.match(pasos.at(-1), /\n[ \t]+if: steps\.generar\.outputs\.parado == 'true'\n/);
+  for (const p of pasos.slice(0, -1)) assert.doesNotMatch(p, /\n[ \t]+if:/, nombre(p));
   // La prueba de red (temporal) ya no está.
   assert.equal(existsSync(join(REPO, '.github', 'workflows', 'diagnostico-red.yml')), false);
+});
+
+// Los scripts de verdad de «Generar calendario» y de la alarma, con node y date de mentira (funciones de bash).
+const HAY_BASH = spawnSync('bash', ['-c', 'echo si'], { encoding: 'utf8' }).stdout?.trim() === 'si';
+test('el workflow: con datos viejos (código 3) se publica igual y la alarma suena una vez al día, a las 8; cualquier otro error, en rojo', { skip: !HAY_BASH && 'sin bash' }, () => {
+  const workflow = readFileSync(join(REPO, '.github', 'workflows', 'calendario.yml'), 'utf8').replace(/\r\n/g, '\n');
+  const correr = (paso, antes) => {
+    const r = spawnSync('bash', ['-e'], { encoding: 'utf8', input: `GITHUB_OUTPUT=$(mktemp)\ntrap 'cat "$GITHUB_OUTPUT"; rm -f "$GITHUB_OUTPUT"' EXIT\n${antes}\n${pasoRun(workflow, paso)}\n` });
+    return { estado: r.status, parado: /^parado=true$/m.test(r.stdout), sinConexion: / --sin-conexion$/m.test(r.stdout), aviso: /^::(\w+)::/m.exec(r.stdout)?.[1] ?? '' };
+  };
+  // ¿Llega?, código con el que acaba main.js -> estado del paso, parado.
+  for (const [llega, codigo, estado, parado] of [['true', 0, 0, false], ['false', 0, 0, false], ['', 0, 0, false], ['false', 3, 0, true], ['true', 3, 0, true], ['false', 1, 1, false], ['true', 1, 1, false]]) {
+    assert.deepEqual(correr('Generar calendario', `node() { echo "node $*"; return ${codigo}; }\nLLEGA=${llega}`),
+      { estado, parado, sinConexion: llega !== 'true', aviso: '' }, `llega=${llega} código=${codigo}`);
+  }
+  assert.match(pasoRun(workflow, 'Avisar si el calendario está parado'), /^aviso='Hay datos de la federación sin leer desde hace 48 horas o más, o grupos sin leer nunca \(/);
+  for (const [hora, estado, aviso] of [['08', 1, 'error'], ['09', 0, 'warning'], ['00', 0, 'warning']]) {
+    assert.deepEqual(correr('Avisar si el calendario está parado', `date() { echo ${hora}; }`), { estado, parado: false, sinConexion: false, aviso }, hora);
+  }
 });
 
 test('salida.yml: la página lo lanza con el partido, el tipo y la hora; guarda salidas-manuales.json y lanza la publicación', () => {

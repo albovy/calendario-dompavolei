@@ -841,6 +841,39 @@ test('app: el service worker se registra al cargar (solo publicada, con app y si
   assert.equal(p.ventana.oyentes.load, undefined);
 });
 
+test('datos viejos: la página avisa cuando caducan, aunque no se haya vuelto a publicar nada; y ni el pie ni la ayuda dicen que esté al día', () => {
+  const abrirCon = (campos, opciones) => abrirPagina(datos([partido()], campos), opciones);
+  const aviso = (p) => (p.porId('aviso-datos').hidden === false ? texto(p.porId('aviso-datos').innerHTML) : '');
+  const viejo = abrirCon({ copia: true, caduca: '2020-01-01T00:00' });
+  assert.equal(aviso(viejo), 'Datos del 25/09/2026 12:00: puede haber cambios de día, hora o pabellón. Compruébalo en la web de la federación .');
+  assert.match(viejo.porId('aviso-datos').innerHTML, /<a href="https:\/\/volei\.gal\/competiciones\/" target="_blank" rel="noopener">/);
+  // Aún no han caducado, la temporada ha acabado ('') o es una página de antes de este cambio: sin aviso.
+  for (const campos of [{ caduca: '2999-01-01T00:00' }, { caduca: '' }, {}]) assert.equal(aviso(abrirCon(campos)), '');
+  assert.match(PLANTILLA, /<div class="aviso-copia" id="aviso-datos" role="status" hidden><\/div>/);   // (el DOM simulado no lee el marcado)
+  // Sin cobertura ya lo dice el otro aviso, con la misma fecha. Si era la red lenta y al final trae la misma página, el otro se
+  // va y sale este.
+  const lenta = abrirCon({ app: true, copia: true, caduca: '2020-01-01T00:00' }, { serviceWorker: true, copia: true, red: conRed });
+  assert.equal(aviso(lenta), '');
+  lenta.ventana.navigator.serviceWorker.onmessage({ data: { type: 'sw-fresh', changed: false } });
+  assert.deepEqual([lenta.porId('aviso-copia').hidden, aviso(lenta)], [true, aviso(viejo)]);
+  // Abierta antes de que caduquen: al volver a ella después, aunque no haya cobertura para recargarla.
+  const abierta = abrirCon({ app: true, copia: true, caduca: '2999-01-01T00:00' }, { serviceWorker: true });
+  for (const [hora, esperado] of [[new Date(2998, 11, 31, 23, 59), ''], [new Date(2999, 0, 1), aviso(viejo)]]) {
+    abierta.ventana.Date.now = () => hora.getTime();
+    abierta.doc.oyentes.visibilitychange({});
+    assert.equal(aviso(abierta), esperado);
+  }
+  const clas = [{ eq: 'DOMPAVOLEI IF1', comp: 'LIGA', g: 'GRUPO 1', url: '#', act: '', filas: [] }];
+  const pie = (campos) => texto(abrirCon({ clas, ...campos }).porId('pie').textContent);
+  assert.match(pie({}), /Esta página se actualiza sola cada hora; los horarios pueden cambiar\..*comprobados varias veces al día\./);
+  assert.match(pie({ copia: true }), /actualizados el 25\/09\/2026 12:00\. Los horarios pueden haber cambiado desde entonces\./);
+  assert.doesNotMatch(pie({ copia: true }), /se actualiza sola|varias veces al día/);
+  // Con lo guardado, esta página no es el sitio donde mirar los cambios de última hora de la federación.
+  assert.match(PLANTILLA, /para cambios de última hora, <span id="ayuda-cambios">mira esta página<\/span>\./);
+  assert.equal(abrirCon({}).porId('ayuda-cambios').textContent, '');   // se queda como está en la plantilla
+  assert.equal(viejo.porId('ayuda-cambios').textContent, 'mira la web de la federación (volei.gal) y, para la salida del bus, esta página');
+});
+
 test('app: la copia sin conexión avisa, con «Reintentar», y vuelve a la de la red en cuanto la web contesta', async () => {
   let p = abrirPagina(conApp(), { serviceWorker: true, copia: true, red: conRed });
   const avisoCopia = p.porId('aviso-copia');

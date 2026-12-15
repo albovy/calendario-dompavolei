@@ -98,7 +98,7 @@ svg { flex: none; }
   display: grid; place-items: center; cursor: pointer;
 }
 .inst-si { grid-column: 2; justify-self: start; margin-top: 10px; }
-/* La copia guardada que enseña el service worker cuando no hay cobertura. */
+/* La copia guardada que enseña el service worker cuando no hay cobertura, y los datos viejos. */
 .aviso-copia {
   display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 12px;
   padding: 10px 16px; border-bottom: 1px solid var(--borde); text-align: center;
@@ -433,6 +433,8 @@ footer h2 { margin: 0 0 10px; font: 600 14px/1 var(--cond); letter-spacing: .12e
   <button type="button" class="reintentar" id="reintentar">Reintentar</button>
 </div>
 
+<div class="aviso-copia" id="aviso-datos" role="status" hidden></div>
+
 <div class="panel-cal" id="panel-cal" hidden>
   <div class="ancho">
     <div class="acciones">
@@ -446,7 +448,7 @@ footer h2 { margin: 0 0 10px; font: 600 14px/1 var(--cond); letter-spacing: .12e
       <summary>Cómo añadirlo al móvil o a Google Calendar</summary>
       <ul class="oculto" id="ayuda-pub">
         <li><b>iPhone, iPad o Mac:</b> toca «Suscribirse al calendario» y acepta. Los cambios llegan solos.</li>
-        <li><b>Android o Google Calendar:</b> desde un <b>ordenador</b>, con la cuenta de Google del móvil, abre <a id="enlace-google" href="#" target="_blank" rel="noopener">este enlace de Google Calendar</a> y pulsa «Añadir». Aparecerá también en el móvil. Google vuelve a leer el calendario cuando quiere (puede tardar 12 horas o más): para cambios de última hora, mira esta página.</li>
+        <li><b>Android o Google Calendar:</b> desde un <b>ordenador</b>, con la cuenta de Google del móvil, abre <a id="enlace-google" href="#" target="_blank" rel="noopener">este enlace de Google Calendar</a> y pulsa «Añadir». Aparecerá también en el móvil. Google vuelve a leer el calendario cuando quiere (puede tardar 12 horas o más): para cambios de última hora, <span id="ayuda-cambios">mira esta página</span>.</li>
         <li><b>Outlook:</b> Agregar calendario › Desde Internet, y pega esta dirección: <code id="url-https"></code></li>
         <li>Suscríbete una sola vez: no hace falta repetirlo. Si en vez de suscribirte descargas el .ics y lo importas, es una copia fija que no se actualiza.</li>
         <li>Para un solo equipo, usa sus enlaces al final de la página.</li>
@@ -1895,6 +1897,16 @@ footer h2 { margin: 0 0 10px; font: 600 14px/1 var(--cond); letter-spacing: .12e
     window.addEventListener('online', function () { siHayRed(recargarSiCopia); });
     reintentos = setInterval(function () { siHayRed(recargarSiCopia); }, 30000);
   }
+  // Datos viejos (48 horas sin leer la federación): se avisa con la hora del navegador, así que sale aunque la publicación
+  // se haya parado del todo. D.caduca: 'aaaa-mm-ddTHH:mm', o '' si la temporada ha acabado. Con el aviso de la copia a la
+  // vista no hace falta (ya dice de cuándo son); se mira otra vez cuando ese se va y al volver a la página.
+  function avisarDatos() {
+    if (avisoCopia.hidden === false || !D.caduca || Date.now() < new Date(D.caduca).getTime()) return;
+    $('aviso-datos').innerHTML = '<span>Datos del ' + esc(D.generado) + ': puede haber cambios de día, hora o pabellón. ' +
+      '<a href="https://volei.gal/competiciones/" target="_blank" rel="noopener">Compruébalo en la web de la federación</a>.</span>';
+    $('aviso-datos').hidden = false;
+  }
+  avisarDatos();
   if (D.app && enWeb && 'serviceWorker' in navigator) {
     window.addEventListener('load', function () {
       navigator.serviceWorker.register('./sw.js', { scope: './', updateViaCache: 'none' }).catch(function () {});
@@ -1911,6 +1923,7 @@ footer h2 { margin: 0 0 10px; font: 600 14px/1 var(--cond); letter-spacing: .12e
       if (m.changed) { recargarSola(); return; }
       // La red trajo la misma que se ve: ya está al día.
       avisoCopia.hidden = true;
+      avisarDatos();
       if (reintentos !== null) { clearInterval(reintentos); reintentos = null; }
     };
   }
@@ -1924,6 +1937,7 @@ footer h2 { margin: 0 0 10px; font: 600 14px/1 var(--cond); letter-spacing: .12e
     });
     document.addEventListener('visibilitychange', function () {
       if (document.visibilityState !== 'visible') return;
+      avisarDatos();
       var copiaVisible = esCopia && !avisoCopia.hidden;
       if (!copiaVisible && Date.now() - cargada <= 30 * 60 * 1000) return;
       var vuelta = Date.now();
@@ -2041,10 +2055,13 @@ footer h2 { margin: 0 0 10px; font: 600 14px/1 var(--cond); letter-spacing: .12e
   });
   if (li.length) $('lista-ics').innerHTML = li.join('');
   else $('bloque-equipos').classList.add('oculto');
+  // Con lo guardado, esta página no trae los últimos cambios de la federación; los de la salida del bus, sí.
+  if (D.copia) $('ayuda-cambios').textContent = 'mira la web de la federación (volei.gal) y, para la salida del bus, esta página';
   $('pie').textContent = 'Datos de la Federación Galega de Voleibol (volei.gal · iSquad), actualizados el ' + D.generado + '. ' +
-    (enWeb ? 'Esta página se actualiza sola cada hora; los horarios pueden cambiar.' : 'Los horarios pueden cambiar: vuelve a generar el calendario antes de cada fin de semana.') +
+    (D.copia ? 'Los horarios pueden haber cambiado desde entonces.' :
+      enWeb ? 'Esta página se actualiza sola cada hora; los horarios pueden cambiar.' : 'Los horarios pueden cambiar: vuelve a generar el calendario antes de cada fin de semana.') +
     ' Solo aparecen los partidos que publica la federación gallega.' +
-    (tablas.length ? ' Resultados y clasificaciones de la web de resultados de la federación, comprobados varias veces al día.' : '') +
+    (tablas.length ? ' Resultados y clasificaciones de la web de resultados de la federación' + (D.copia ? '.' : ', comprobados varias veces al día.') : '') +
     (D.sal ? ' Horas de salida desde ' + D.sal.origen + ': partido menos ' + D.sal.cal + ' min de calentamiento y el viaje en bus (' +
       (D.sal.vel ? 'distancia por carretera a ' + D.sal.vel + ' km/h' : 'tiempo por carretera de OpenStreetMap/OSRM') + ', redondeado al alza)' +
       (D.sal.red === 30 ? ', saliendo a la hora en punto o a la media.' : '.') : '');

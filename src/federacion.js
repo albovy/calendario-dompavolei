@@ -20,17 +20,20 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { clasica, peticion } from './isquad.js';
 import {
-  anotarGrupos, anotarResultados, guardarCacheResultados, horasDesde, leerClasificacion, leerGrupos, leerResultados,
-  marca, pagina, repararNombre,
+  anotarGrupos, anotarResultados, guardarCacheResultados, horasDesde, leerClasificacion, leerGrupos, leerMarca,
+  leerResultados, marca, pagina, repararNombre,
 } from './resultados.js';
-import { aviso, clave, comoLista, esObjeto, esperar, fmt, leerJson, paso, sumarDias, txt, unaLinea } from './util.js';
+import {
+  aviso, clave, comoLista, esObjeto, esperar, fmt, leerJson, paso, sumarDias, sumarMinutos, txt, unaLinea,
+} from './util.js';
 
 export const PAUSA_MS = 1500;            // como mínimo, entre el final de una petición y la siguiente
 export const ESPERAS_GRUPOS = [15, 30];  // segundos antes de cada reintento si falla la red o la federación (5xx)
-export const HORAS_COPIA = 48;           // si la federación falla, lo guardado vale hasta que tenga estas horas
+export const HORAS_COPIA = 48;           // a estas horas de leerlos, los datos están viejos: se usan igual, pero se avisa
+export const PARADO = 3;                 // código de salida de main.js con datos de HORAS_COPIA horas o más, o grupos sin leer nunca
 // Si de un grupo solo cambia la hora de consulta, resultados.json se guarda solo si la guardada ya tiene estas horas:
-// así no cambia (ni el workflow lo sube a GitHub) en cada ejecución, y la regla de las 48 horas, que lee la guardada,
-// se adelanta como mucho eso.
+// así no cambia (ni el workflow lo sube a GitHub) en cada ejecución, y el aviso de las 48 horas, que lee la guardada, se
+// adelanta como mucho eso.
 export const HORAS_GUARDAR = 12;
 // Fases nuevas de una competición en la que el club ya no tiene grupos sin terminar: se miran como mucho una vez cada
 // HORAS_REPASO (como el repaso diario de antes) y hasta DIAS_REPASO días después de su último partido en ella.
@@ -194,14 +197,19 @@ function cacheVacia(anio, ids) {
 
 // resultados.json: { cache } de la temporada anio y de estos clubs (vacía si no hay, es de otra o no se puede leer)
 // y, si es de la temporada anterior, sus filas en «anterior» (para guardar temporada-anterior.json antes de que la
-// caché nueva la sustituya).
-function leerCopia(ruta, anio, ids) {
+// caché nueva la sustituya), de cuándo son (fecha) y los grupos que ya habían terminado (terminados). sinConexion: si no
+// se puede leer, un Error: no hay otra cosa.
+function leerCopia(ruta, anio, ids, sinConexion) {
   const vacia = cacheVacia(anio, ids);
   let c = null;
   if (existsSync(ruta)) {
     try {
       c = leerJson(readFileSync(ruta, 'utf8'));
     } catch (e) {
+      if (sinConexion) {
+        throw new Error(`resultados.json no se puede leer (${e.message}) y, sin conexión con la federación, no hay otros datos. `
+          + 'No se ha cambiado ningún archivo.');
+      }
       aviso(`resultados.json no se puede leer (${e.message}); se vuelven a descargar todos los grupos.`);
     }
   }
@@ -210,9 +218,21 @@ function leerCopia(ruta, anio, ids) {
   if (de(anio)) {
     // Un grupo sin el número de su competición no se puede pedir: se deja (si es del club, su página lo vuelve a apuntar).
     const grupos = Object.fromEntries(Object.entries(c.grupos).filter(([, g]) => esObjeto(g) && /^\d+$/.test(txt(g.id_competicion))));
-    return { cache: { ...vacia, competiciones: c.competiciones, grupos }, anterior: [] };
+    return { cache: { ...vacia, competiciones: c.competiciones, grupos }, anterior: [], fecha: '' };
   }
-  return { cache: vacia, anterior: de(anio - 1) ? filasDeCache(c, ids) : [] };
+  if (!de(anio - 1)) return { cache: vacia, anterior: [], fecha: '' };
+  const terminados = Object.keys(c.grupos).filter((t) => c.grupos[t]?.terminado);
+  return { cache: vacia, anterior: filasDeCache(c, ids), fecha: fechaCopia(c), terminados };
+}
+
+// De cuándo es lo guardado ('aaaa-mm-dd HH:mm'; '' si no hay nada): la consulta más antigua de los grupos sin terminar o,
+// si el club los ha terminado todos, la última de todas (un repaso que va bien también la pone; «revisado» no vale: se
+// pone aunque falle).
+function fechaCopia(cache) {
+  const grupos = Object.values(cache.grupos).filter(esObjeto);
+  const activos = grupos.filter((g) => !g.terminado).map((g) => txt(g.consultado)).filter((m) => m).sort();
+  if (activos.length) return activos[0];
+  return grupos.map((g) => txt(g.consultado)).sort().at(-1) ?? '';
 }
 
 // Grupo de config.json que aún no está en la caché (como los que apunta anotarGrupos).
@@ -237,8 +257,8 @@ function olvidarCompeticiones(cache, config) {
   for (const t of fuera) delete cache.grupos[t];
   for (const [nombre, c] of Object.entries(cache.competiciones)) if (!apuntadas.has(txt(c?.id))) delete cache.competiciones[nombre];
   if (fuera.length) {
-    paso(`${fuera.length === 1 ? 'Se quita de resultados.json el grupo' : 'Se quitan de resultados.json los grupos'} ${fuera.join(', ')}: `
-      + 'su competición ya no está en config.json.');
+    paso(`${fuera.length === 1 ? 'Ya no se usa el grupo' : 'Ya no se usan los grupos'} ${fuera.join(', ')} de resultados.json: `
+      + 'su competición no está en config.json.');
   }
 }
 
@@ -264,18 +284,18 @@ function ultimoDia(g) { return comoLista(g.partidos ?? []).map((p) => txt(p?.dia
 // mucho una vez cada HORAS_REPASO (revisado de la competición) y hasta DIAS_REPASO días después de su último partido
 // en ella, se vuelve a pedir la página de su último grupo: su lista de grupos trae la fase nueva (y, de paso, las
 // correcciones de la federación). No hace falta en las que tienen un grupo por completar: su página vale igual.
-function gruposARepasar(cache, ahora, completar) {
+function gruposARepasar(cache, ahora, completar = [], horas = HORAS_REPASO) {
   const desde = fmt(sumarDias(ahora, -DIAS_REPASO), 'yyyy-MM-dd');
   const repasar = [];
   for (const grupos of porCompeticion(cache).values()) {
     if (grupos.some(([t, g]) => !g.terminado || completar.includes(t))) continue;
     const [t, g] = grupos.reduce((a, b) => (ultimoDia(b[1]) > ultimoDia(a[1]) ? b : a));
-    if (ultimoDia(g) >= desde && horasDesde(cache.competiciones[g.competicion]?.revisado, ahora) >= HORAS_REPASO) repasar.push(t);
+    if (ultimoDia(g) >= desde && horasDesde(cache.competiciones[g.competicion]?.revisado, ahora) >= horas) repasar.push(t);
   }
   return repasar;
 }
 
-// Para el error de las 48 horas: los grupos que no están en config.json (fases que encontró el programa) no se pueden
+// Para el aviso de las 48 horas: los grupos que no están en config.json (fases que encontró el programa) no se pueden
 // quitar desde allí.
 function comoQuitarlas(fases) {
   if (!fases.length) return '';
@@ -287,28 +307,37 @@ function comoQuitarlas(fases) {
 
 // --- Actualización -------------------------------------------------------------------------------------------
 
-// Descarga los grupos que hacen falta y devuelve { cache, filas, lugares, anterior, fallo }:
+// Descarga los grupos que hacen falta y devuelve { cache, filas, lugares, anterior, fallo, datosDe, caduca, parado }:
 //   cache     resultados.json al día ({ temporada, clubs, competiciones, grupos }); se guarda si cambia y guardar (si
 //             solo cambia la hora de consulta, cada HORAS_GUARDAR).
 //   filas     las de toda la temporada en formato agenda (filasDeCache), también las de los grupos terminados.
 //   lugares   Map: pabellón -> { lat, lon, direccion } (lugaresDeCache).
 //   anterior  si resultados.json era de la temporada anio - 1, sus filas en formato agenda; si no, [].
 //   fallo     null o { que, motivo, estado } del fallo de la federación en esta ejecución: así main.js no le pide nada más.
+//   datosDe   null si los datos son de ahora; si se usa lo guardado (o no tocaba leer nada), Date de pared de cuándo es
+//             (fechaCopia).
+//   caduca    Date de pared a partir de la cual los datos estarán viejos (HORAS_COPIA después de leerlos), para que lo
+//             avise la página; null si ya no hay nada que leer (la temporada ha acabado).
+//   parado    true si se usa lo guardado y ya ha caducado, o le falta algún grupo: hay que avisar (calendario.yml).
 // Los grupos de competiciones que ya no están en config.json se olvidan. Primero se piden las páginas: los grupos de
 // config.json y los de la caché que no estén terminados (los de config.json primero, y las fases nuevas que salgan en
 // sus páginas, en la misma ejecución); luego, una vez, los terminados guardados con el formato de antes de noviembre de
 // 2026, para completarlos, y los de gruposARepasar. Al final, las clasificaciones de los grupos cuyos partidos han
 // cambiado (o que fallaron la vez anterior).
 // Si una página falla (la red o un 5xx tras los reintentos; un 3xx o 4xx; o no tiene el formato de siempre), no se
-// pide nada más. Si es la de un grupo sin terminar y todos los grupos sin terminar se consultaron hace menos de 48
-// horas, es un aviso y se sigue con lo guardado; si no, un Error, sin escribir nada. Si es otra (completar o repasar
-// un grupo terminado, o una clasificación), solo un aviso: el calendario no depende de ellas.
+// pide nada más y se sigue con lo guardado, con un aviso, tenga las horas que tenga: no publicarlo no protegería a nadie
+// (la web ya enseña esos datos) y se perderían las horas que ponen los entrenadores. Con datosDe la página dice de cuándo
+// es. Pero si no hay nada guardado del club (resultados.json falta, está roto o es de otro), un Error, sin escribir nada: con
+// solo lo leído hasta el fallo, a quien está suscrito le desaparecerían los partidos de los demás equipos. Si la que falla
+// es otra (completar o repasar un grupo terminado, o una clasificación), solo un aviso: el calendario no depende de ellas.
+// sinConexion: desde aquí no se llega a la federación (las máquinas de GitHub, desde el 26/11/2026): no se le pide nada, se
+// usa lo guardado y resultados.json no se toca.
 // ahora: Date de pared. esperas, pausa y plazo se pueden cambiar en las pruebas.
 export async function actualizarFederacion({
-  cfg, ids, ruta, anio, ahora, guardar = true, esperas = ESPERAS_GRUPOS, pausa = PAUSA_MS, plazo = PLAZO_MS,
+  cfg, ids, ruta, anio, ahora, guardar = true, sinConexion = false, esperas = ESPERAS_GRUPOS, pausa = PAUSA_MS, plazo = PLAZO_MS,
 }) {
   const config = gruposConfig(cfg);
-  const { cache, anterior } = leerCopia(ruta, anio, ids);
+  const { cache, anterior, fecha: fechaAnterior, terminados = [] } = leerCopia(ruta, anio, ids, sinConexion);
   const antes = sinConsulta(cache);
   const consultaAntes = new Map(Object.entries(cache.grupos).map(([t, g]) => [t, txt(g.consultado)]));
   olvidarCompeticiones(cache, config);
@@ -338,6 +367,7 @@ export async function actualizarFederacion({
     else if (copiaVieja(g) && !completar.includes(t)) completar.push(t);
   }
   const repasar = gruposARepasar(cache, ahora, completar);
+  if (sinConexion) completar.length = repasar.length = 0;   // quedan para cuando haya conexión
   const siguiente = () => {
     for (const [lista, clase] of [[cola, 'activo'], [completar, 'completar'], [repasar, 'repasar']]) {
       if (lista.length) return [lista.shift(), clase];
@@ -349,6 +379,10 @@ export async function actualizarFederacion({
   const inicio = Date.now();
   let ultima = -Infinity;
   const pedir = async (archivo, t) => {
+    if (sinConexion) {
+      const motivo = 'esta máquina no conecta con ella';
+      throw Object.assign(new Error(motivo), { motivo });
+    }
     const cuando = Math.max(Date.now(), ultima + pausa);
     if (cuando - inicio > plazo) {
       const motivo = 'la federación tarda demasiado: se deja para la próxima ejecución';
@@ -424,16 +458,30 @@ export async function actualizarFederacion({
     bajados.push(t);
   }
 
-  if (fallo?.clase === 'activo') {
-    const viejos = Object.keys(cache.grupos)
-      .filter((t) => !cache.grupos[t].terminado && horasDesde(cache.grupos[t].consultado, ahora) >= HORAS_COPIA);
-    if (viejos.length) {
-      throw new Error(`No se pudo actualizar ${fallo.que} desde la federación (${fallo.motivo}).\n    No hay una copia de `
-        + `menos de ${HORAS_COPIA} horas de: ${viejos.map((t) => `el ${nombreGrupo(t)}`).join(', ')}. No se ha cambiado ningún archivo.`
-        + comoQuitarlas(viejos.filter((t) => !equipoConfig.has(t) && consultaAntes.get(t))));
+  // ¿De cuándo son los datos, y hasta cuándo valen? Si no se ha leído ninguna página (tampoco la del repaso de las fases,
+  // que falla o aún no toca), son los de antes. En agosto no están pendientes los grupos de la temporada pasada que siguen
+  // en config.json y ya habían terminado.
+  const usaCopia = sinConexion || fallo?.clase === 'activo';
+  const deAntes = usaCopia || !bajados.length;
+  const activos = Object.keys(cache.grupos).filter((t) => !cache.grupos[t].terminado && !terminados.includes(t));
+  const sinLeer = activos.filter((t) => !cache.grupos[t].consultado);
+  const datosDe = deAntes ? leerMarca(fechaCopia(cache) || fechaAnterior) : null;
+  const quedaAlgo = activos.length > 0 || gruposARepasar(cache, ahora, [], 0).length > 0;
+  const caduca = quedaAlgo ? sumarMinutos(datosDe ?? ahora, HORAS_COPIA * 60) : null;
+  const parado = deAntes && (sinLeer.length > 0 || (caduca !== null && ahora >= caduca));
+  if (usaCopia) {
+    const lista = (ts) => ts.map((t) => `el ${nombreGrupo(t)}`).join(', ');
+    const quePasa = sinConexion ? 'Esta máquina no conecta con la federación' : `No se pudo actualizar ${fallo.que} desde la federación (${fallo.motivo})`;
+    if (!consultaAntes.size && !anterior.length) {
+      throw new Error(`${quePasa}.\n    En resultados.json no hay nada guardado del club con lo que seguir. No se ha cambiado ningún archivo.`);
     }
-    aviso(`No se pudo actualizar ${fallo.que} desde la federación (${fallo.motivo}). Hasta la próxima ejecución se usa lo `
-      + `guardado, de hace menos de ${HORAS_COPIA} horas.`);
+    aviso(`${quePasa}.${datosDe ? ` Hasta la próxima ejecución se usa lo guardado, del ${fmt(datosDe, 'dd/MM/yyyy HH:mm')}.` : ''}`);
+    const viejos = activos.filter((t) => !sinLeer.includes(t) && horasDesde(cache.grupos[t].consultado, ahora) >= HORAS_COPIA);
+    if (viejos.length) {
+      aviso(`Lleva ${HORAS_COPIA} horas o más sin actualizarse: ${lista(viejos)}.`
+        + (sinConexion ? '' : comoQuitarlas(viejos.filter((t) => !equipoConfig.has(t)))));
+    }
+    if (sinLeer.length) aviso(`Sin leer nunca, y por eso no salen sus partidos: ${lista(sinLeer)}.`);
   } else if (fallo?.clase === 'completar') {
     // Si su página ya no existe o no se entiende, se queda como está, sin pabellón, y no se vuelve a pedir.
     const g = cache.grupos[fallo.t];
@@ -444,11 +492,12 @@ export async function actualizarFederacion({
     aviso(`No se pudo mirar en la página del ${nombreGrupo(fallo.t)} si hay fases nuevas de ${cache.grupos[fallo.t].competicion} `
       + `(${fallo.motivo}): se vuelve a mirar mañana.`);
   }
+  if (parado && !activos.length) aviso(`Lleva ${HORAS_COPIA} horas o más sin mirarse si la federación ha puesto fases nuevas.`);
 
   // Al final, si no ha fallado ninguna página, las clasificaciones que falten: las de los grupos cuyos partidos han
   // cambiado, también las que fallaron otra vez (la final de un grupo que ya terminó, por ejemplo). Son lo de menos:
   // si falla una, se avisa, se enseña la guardada y no se pide nada más.
-  if (!fallo) {
+  if (!fallo && !sinConexion) {
     for (const t of new Set([...bajados, ...Object.keys(cache.grupos)])) {
       const g = cache.grupos[t];
       if (g.firma_clasificacion === g.firma) continue;
@@ -480,12 +529,14 @@ export async function actualizarFederacion({
   }
   const cambia = sinConsulta(cache) !== antes || Object.entries(cache.grupos)
     .some(([t, g]) => g.consultado !== (consultaAntes.get(t) ?? '') && horasDesde(consultaAntes.get(t), ahora) >= HORAS_GUARDAR);
-  if (guardar && cambia) {
+  // Si no se ha leído nada (sin conexión, o falla la primera página), resultados.json se queda como está.
+  const nadaLeido = sinConexion || (fallo?.clase === 'activo' && !bajados.length);
+  if (guardar && cambia && !nadaLeido) {
     try {
       guardarCacheResultados(cache, ruta);
     } catch (e) {
       aviso(`No se pudo guardar resultados.json: ${e.message}`);
     }
   }
-  return { cache, filas: filasDeCache(cache, ids), lugares: lugaresDeCache(cache), anterior, fallo };
+  return { cache, filas: filasDeCache(cache, ids), lugares: lugaresDeCache(cache), anterior, fallo, datosDe, caduca, parado };
 }

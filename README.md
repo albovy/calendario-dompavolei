@@ -1,8 +1,9 @@
 # Calendario de partidos de Dompavolei
 
 Partidos de todos los equipos de **DOMPAVOLEI** (voleibol, Galicia), sacados de las páginas de sus grupos
-en la web de resultados de la [Federación Galega de Voleibol](https://volei.gal/competiciones/) y
-actualizados automáticamente cada hora (de 8:00 a 23:00).
+en la web de resultados de la [Federación Galega de Voleibol](https://volei.gal/competiciones/). La página se
+vuelve a publicar cada hora (de 8:00 a 23:00); desde el 26/11/2026 GitHub no llega a la federación y los datos se
+ponen al día desde otra conexión (ver «De dónde salen los partidos»).
 
 - **Página con los partidos:** https://albovy.github.io/calendario-dompavolei/
 - **Calendario para suscribirse** (Google Calendar, iPhone, Outlook):
@@ -44,20 +45,44 @@ familias: día, salida y lugar, pabellón con mapa, calentamiento, partidos y vu
 Desde el 06/11/2026 la federación no deja a los programas descargar su agenda (la «Agenda calendario» de
 volei.gal, que tenía todos los partidos de Galicia: da 403). Los partidos salen de la página pública de cada
 grupo en su web de resultados, la misma que enseña volei.gal: equipos y club, día y hora, pabellón con su
-dirección y su mapa, estado, resultado y sets. Cada hora se leen las de los grupos sin terminar (los
-terminados no se vuelven a pedir, salvo el repaso de las fases que se explica abajo), con al menos 1,5 s entre
-una y otra y con el User-Agent de siempre del programa (`calendario-voley/1.0`); nunca actas, previos,
-plantillas ni nada bajo `/json/`, y sin seguir redirecciones. Si la federación falla o dice que no, se sigue con lo guardado en `resultados.json`
-durante 48 horas, con un aviso; después, la publicación da error y no cambia nada hasta que vuelva.
-`resultados.json` solo se reescribe (y el workflow solo lo sube) cuando cambia algo de la federación; si
+dirección y su mapa, estado, resultado y sets. Al leer los datos (cada hora, si GitHub llega a la federación) se
+piden las de los grupos sin terminar (los terminados no se vuelven a pedir, salvo el repaso de las fases que se
+explica abajo), con al menos 1,5 s entre una y otra y con el User-Agent de siempre del programa
+(`calendario-voley/1.0`); nunca actas, previos, plantillas ni nada bajo `/json/`, y sin seguir redirecciones. Si la federación falla o dice que no, se sigue con lo guardado en
+`resultados.json`, y la página dice de cuándo es («actualizados el»); si no hay nada guardado, da error y la web se
+queda como estaba. A las 48 horas de leer los datos, la página avisa de que puede haber cambios y, una vez al día, la
+ejecución de las 8 acaba en rojo después de publicar, para que GitHub mande un correo. Ese correo solo le llega al
+dueño de la llave con la que cron-job.org lanza la publicación, si tiene activados los avisos (en GitHub, **Settings** ›
+**Notifications** › **Actions**): hay que comprobar que llega, porque del 30/11 al 15/12/2026 hubo 26 ejecuciones en
+rojo y nadie se enteró. `resultados.json` solo se reescribe (y el workflow solo lo sube) cuando cambia algo de la federación; si
 solo cambia la hora de consulta, como mucho cada 12 horas, así que esas 48 horas pueden quedarse en 36.
+
+**Desde el 26/11/2026 las máquinas de GitHub no consiguen conectar con la federación** (solo llegaron tres ejecuciones,
+el 30/11). No depende de la máquina: el 15/12/2026 se probaron 18 de 9 tipos y no conectó ninguna; desde una conexión
+de casa va bien. Cuando no conecta, se publica lo guardado (opción `--sin-conexion`), también las horas que pongan los
+entrenadores. Para poner los datos al día desde un ordenador que sí llegue:
+
+```
+git switch main
+git pull
+node src/main.js --salida web --nombre-base calendario --historial historial/partidos.txt
+git add config.json resultados.json pabellones.json temporada-anterior.json historial/partidos.txt
+git commit -m "Datos de la federación al día"
+git push
+```
+
+El cambio que se sube lanza la publicación. Si el programa ha avisado con «! No se pudo actualizar…» o «! No se pudo
+mirar…», la federación ha fallado y falta algo por leer (o todo): hay que repetirlo más tarde o desde otra conexión. Si no
+ha fallado nada y `git commit` dice «nothing to commit», la federación no ha cambiado nada y lo guardado es reciente: no
+hay nada que subir. Si `git push` se rechaza, mientras tanto ha entrado otro cambio (la hora de un entrenador, por
+ejemplo): `git pull --rebase` y otra vez `git push`.
 
 Desde el 16/11/2026 esas páginas mandan (302) a la web nueva de iSquad, la «BETA» (`/maqueta/`), que saca los
 datos de `/json/` y por eso no sirve al programa. La propia web deja volver a la «Versión clásica» (el botón de
 arriba; en la dirección, `clasica=1`): el programa pide las páginas así y recibe las de siempre. Los enlaces de
 la página a la clasificación van sin `clasica=1`, así que a quien los abre la federación lo lleva a su web nueva.
-**Si la federación retira la versión clásica**, la publicación avisará («respuesta 302 Found, que lleva a
-/maqueta/…») y a las 48 horas dará error: entonces solo quedará pedirle permiso para leer sus datos de otra forma.
+**Si la federación retira la versión clásica**, el programa avisará al leer los datos («respuesta 302 Found, que lleva a
+/maqueta/…») y seguirá con lo guardado: entonces solo quedará pedirle permiso para leer sus datos de otra forma.
 
 Si la federación da un pabellón sin coordenadas (pasó con el I.E.S. AS LAGOAS: su mapa busca la dirección),
 sus partidos salen «sin tiempo de viaje», con un aviso (y no «en casa», aunque el pabellón sea de Ourense). Se
@@ -76,18 +101,21 @@ un tiempo fijo en `config.json` (`salidas` › `tiempos_viaje_minutos`).
 con el grupo abierto, el botón **Versión clásica** (arriba) abre esa página y los dos números están en su
 dirección. En la dirección de la web nueva son `id=` (el grupo) y, cuando aparece, `comp=` (la competición):
 `…&comp=1516&id=3857`. `equipo` solo sale en los mensajes. Se pueden apuntar antes de que la federación publique su
-calendario: mientras un grupo no tenga partidos, sale un aviso. Desde octubre, si el club no tiene ningún
+calendario: mientras un grupo no tenga partidos, sale un aviso. Mientras GitHub no llegue a la federación, después de
+tocar los grupos hay que leer los datos desde otro ordenador y subirlo todo junto (los pasos de arriba): de un grupo que
+no se ha leído nunca no salen los partidos, y la publicación lo avisa. Desde octubre, si el club no tiene ningún
 partido en los grupos apuntados, la publicación da error (no se publica la temporada anterior en su lugar).
 
 Las fases siguientes de esas competiciones (la segunda fase, por ejemplo) se encuentran solas: la página de un
 grupo lista los demás con sus equipos, y los grupos nuevos del club se piden en la misma ejecución. Como la
 federación los reparte cuando ya ha acabado la fase anterior, cuando el club ha terminado todos sus grupos de
-una competición se vuelve a mirar la página del último una vez al día, durante 60 días desde su último partido.
+una competición se vuelve a mirar la página del último al leer los datos (como mucho, una vez al día), durante 60 días
+desde su último partido.
 
 Para quitar una competición (o un grupo apuntado por error), se quitan de `config.json` todos sus grupos: en la
 ejecución siguiente se olvidan sus partidos y los de las fases que encontró el programa. Mientras quede en
 `config.json` algún grupo de esa competición, sus otros grupos con el club se siguen leyendo, como fases suyas.
-Si la federación quita una de esas fases, al cabo de 48 horas la publicación da error y dice cuál es: se borra
+Si la federación quita una de esas fases, al cabo de 48 horas el programa lo avisa al leer los datos y dice cuál es: se borra
 a mano su entrada de `grupos` en `resultados.json`.
 
 Lo que se pierde respecto a la agenda:
@@ -208,7 +236,8 @@ WebP: los iPhone con iOS 13 o anterior no lo leen), con un nombre de archivo sin
 `"instagram": false` se quita el botón. En los derbis no hay botón (uno de los nuestros saldría como rival). Si la
 imagen tarda más de 20 s (una wifi sin internet), se avisa; mientras se prepara, se puede cancelar. Desde el navegador de dentro de una app en Android (al abrir el enlace en Instagram o Facebook) no se puede guardar ni publicar la imagen: la página lo dice y ofrece abrirla en Chrome.
 
-Para actualizar a mano: pestaña **Actions** › **Calendario Dompavolei** › **Run workflow**.
+Para volver a publicar a mano: pestaña **Actions** › **Calendario Dompavolei** › **Run workflow** (si GitHub no llega a la
+federación, no trae datos nuevos: ver «De dónde salen los partidos»).
 
 Para hacer cambios (desde la carpeta del repositorio, con [Node.js](https://nodejs.org/) instalado):
 

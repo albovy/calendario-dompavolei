@@ -127,14 +127,16 @@ function crearLibro(ultima, filas) {
     + '<definedName name="_xlnm.Print_Titles" localSheetId="0">Partidos!$1:$1</definedName></definedNames></workbook>';
 }
 
-export function crearXlsx(partidos, generadoPared, nombreClub, cfgSalidas) {
+// datosDe: Date de pared de los datos si no son de ahora (se usa lo guardado), o null.
+export function crearXlsx(partidos, generadoPared, nombreClub, cfgSalidas, datosDe = null) {
   const cols = columnas(cfgSalidas);
   const ultima = letraColumna(cols.length - 1);
   const filas = partidos.length + 1;
   // En el pie, "&" empieza un código de formato (&B = negrita): el "&" del nombre se escribe "&&". El
   // .ps1 no lo hace y con «Club A&B» el pie salía en negrita desde la B.
   const club = txt(nombreClub).replace(/&/g, '&&');
-  const pie = `&L&8${club} · generado el ${fmt(generadoPared, 'dd/MM/yyyy HH:mm')} · fuente: volei.gal&R&8Página &P de &N`;
+  const fecha = `${datosDe ? 'datos del' : 'generado el'} ${fmt(datosDe ?? generadoPared, 'dd/MM/yyyy HH:mm')}`;
+  const pie = `&L&8${club} · ${fecha} · fuente: volei.gal&R&8Página &P de &N`;
   return crearZip([
     { nombre: '[Content_Types].xml', contenido: TIPOS },
     { nombre: '_rels/.rels', contenido: RELACIONES },
