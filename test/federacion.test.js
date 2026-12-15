@@ -8,8 +8,8 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
-  DIAS_REPASO, ESPERAS_GRUPOS, HORAS_COPIA, HORAS_GUARDAR, HORAS_REPASO, PAUSA_MS, actualizarFederacion, categoriaDe, filaAgenda,
-  filasDeCache, gruposConfig, lugaresDeCache,
+  DIAS_REPASO, ESPERAS_GRUPOS, HORAS_COPIA, HORAS_GUARDAR, HORAS_REPASO, PARADO, PAUSA_MS, actualizarFederacion, categoriaDe,
+  filaAgenda, filasDeCache, gruposConfig, lugaresDeCache,
 } from '../src/federacion.js';
 import { convertirPartidos } from '../src/partidos.js';
 import { anotarGrupos, anotarResultados, leerGrupos, leerResultados } from '../src/resultados.js';
@@ -283,18 +283,42 @@ test('actualizarFederacion: con guardar=false no escribe resultados.json', async
   assert.equal(existsSync(ruta), false);
 });
 
-test('actualizarFederacion: con un 403 no se reintenta; sin copia de menos de 48 h es un error y no se toca ningún archivo', async (t) => {
+// El final del Error cuando la federación falla y en resultados.json no hay nada del club.
+const NADA_GUARDADO = '.\n    En resultados.json no hay nada guardado del club con lo que seguir. No se ha cambiado ningún archivo.';
+
+test('actualizarFederacion: con un 403 no se reintenta; sin nada guardado es un error y no se toca ningún archivo', async (t) => {
   for (const codigo of [401, 403, 404, 429]) {
     const ruta = carpeta(t);
-    const { error, pedidas } = await actualizar(t, { ruta }, { 'grupo 3941': codigo });
-    assert.deepEqual(nombres(pedidas), ['grupo 3941'], `${codigo}: un solo intento`);
-    assert.equal(error.message, `No se pudo actualizar el grupo 3941 (DOMPAVOLEI XF1) desde la federación (respuesta ${codigo} ${TEXTOS[codigo]}).\n`
-      + '    No hay una copia de menos de 48 horas de: el grupo 3941 (DOMPAVOLEI XF1). No se ha cambiado ningún archivo.');
+    const { error, avisos, pedidas } = await actualizar(t, { ruta }, { 'grupo 3941': codigo });
+    assert.deepEqual([nombres(pedidas), avisos], [['grupo 3941'], []], `${codigo}: un solo intento`);
+    assert.equal(error.message, `No se pudo actualizar el grupo 3941 (DOMPAVOLEI XF1) desde la federación (respuesta ${codigo} ${TEXTOS[codigo]})${NADA_GUARDADO}`);
     assert.equal(existsSync(ruta), false);
   }
 });
 
-test('actualizarFederacion: si falla y lo guardado tiene menos de 48 h, aviso y se sigue con ello; si es más antiguo, error', async (t) => {
+test('actualizarFederacion: si falla a mitad y en resultados.json no hay nada del club, error: con solo lo leído desaparecerían los partidos de los demás equipos', async (t) => {
+  const cfg = { federacion: { grupos: [...CFG.federacion.grupos, ...CFG_APERTURA.federacion.grupos] } };
+  const { cache } = (await actualizar(t, { ruta: carpeta(t), cfg })).resultado;
+  // Falta, está vacío o roto (marcas de conflicto de git), o es de otro club o de hace dos temporadas.
+  for (const guardado of [null, '', '<<<<<<< HEAD', JSON.stringify({ ...cache, clubs: ['1'] }), JSON.stringify({ ...cache, temporada: 2024 })]) {
+    const ruta = carpeta(t);
+    if (guardado !== null) writeFileSync(ruta, guardado);
+    const igual = () => assert.equal(existsSync(ruta) ? readFileSync(ruta, 'utf8') : null, guardado);
+    // Falla un grupo de config.json, o una fase (3818) que sale en la página del 4064: los grupos de antes ya se han leído.
+    for (const [falla, pedidas] of [['4064', ['grupo 3941', 'grupo 4064']], ['3818', ['grupo 3941', 'grupo 4064', 'grupo 3818']]]) {
+      const r = await actualizar(t, { ruta, cfg }, { [`grupo ${falla}`]: 429 });
+      assert.deepEqual(nombres(r.pedidas), pedidas);
+      assert.equal(r.error?.message, `No se pudo actualizar el grupo ${falla} (DOMPAVOLEI IF1) desde la federación (respuesta 429 Too Many Requests)${NADA_GUARDADO}`);
+      igual();
+    }
+    const sin = await actualizar(t, { ruta, cfg, sinConexion: true });
+    assert.deepEqual(sin.pedidas, []);
+    assert.match(sin.error?.message ?? '', guardado?.startsWith('<') ? /^resultados\.json no se puede leer/ : /^Esta máquina no conecta con la federación\.\n {4}En resultados\.json no hay nada guardado del club/);
+    igual();
+  }
+});
+
+test('actualizarFederacion: si falla, se sigue con lo guardado y se dice de cuándo es; con 48 horas o más, además, «parado»', async (t) => {
   const ruta = carpeta(t);
   assert.equal(HORAS_COPIA, 48);
   const primera = await actualizar(t, { ruta });
@@ -302,15 +326,166 @@ test('actualizarFederacion: si falla y lo guardado tiene menos de 48 h, aviso y 
   const casi = await actualizar(t, { ruta, ahora: fechaPared(2026, 11, 8, 19, 59) }, { 'grupo 3941': 403 });
   assert.equal(casi.error, null);
   assert.deepEqual(casi.avisos, ['  ! No se pudo actualizar el grupo 3941 (DOMPAVOLEI XF1) desde la federación (respuesta 403 Forbidden). '
-    + 'Hasta la próxima ejecución se usa lo guardado, de hace menos de 48 horas.']);
+    + 'Hasta la próxima ejecución se usa lo guardado, del 06/11/2026 20:00.']);
   // El fallo va también en el resultado: así main.js no le pide nada más a la federación en esta ejecución.
   assert.deepEqual([casi.resultado.fallo.motivo, casi.resultado.fallo.estado], ['respuesta 403 Forbidden', 403]);
   assert.deepEqual(casi.resultado.filas, primera.resultado.filas);
   assert.deepEqual(casi.resultado.lugares, primera.resultado.lugares);
+  assert.deepEqual([casi.resultado.datosDe, casi.resultado.parado], [AHORA, false]);
   assert.equal(readFileSync(ruta, 'utf8'), guardado);
+  // No publicarlo no protegería a nadie: la web ya enseña esos datos, y se perderían las horas que pongan los entrenadores.
   const tarde = await actualizar(t, { ruta, ahora: fechaPared(2026, 11, 8, 20, 0) }, { 'grupo 3941': 403 });
-  assert.match(tarde.error.message, /\(respuesta 403 Forbidden\)\.\n {4}No hay una copia de menos de 48 horas de: el grupo 3941 \(DOMPAVOLEI XF1\)\. No se ha cambiado ningún archivo\.$/);
+  assert.equal(tarde.error, null);
+  assert.deepEqual(tarde.avisos, [casi.avisos[0], '  ! Lleva 48 horas o más sin actualizarse: el grupo 3941 (DOMPAVOLEI XF1).']);
+  assert.deepEqual([tarde.resultado.datosDe, tarde.resultado.parado], [AHORA, true]);
+  assert.deepEqual(tarde.resultado.filas, primera.resultado.filas);
   assert.equal(readFileSync(ruta, 'utf8'), guardado);
+});
+
+test('actualizarFederacion: sinConexion usa lo guardado, tenga las horas que tenga, sin pedir nada ni tocar resultados.json', async (t) => {
+  const ruta = carpeta(t);
+  assert.equal(PARADO, 3);
+  const primera = await actualizar(t, { ruta });
+  const caduca = fechaPared(2026, 11, 8, 20, 0);   // 48 horas después de leerlos
+  // Recién leídos, los datos son de ahora.
+  assert.deepEqual([primera.resultado.datosDe, primera.resultado.caduca, primera.resultado.parado], [null, caduca, false]);
+  const guardado = readFileSync(ruta, 'utf8');
+  const copia = '  ! Esta máquina no conecta con la federación. Hasta la próxima ejecución se usa lo guardado, del 06/11/2026 20:00.';
+  for (const [ahora, parado] of [[fechaPared(2026, 11, 8, 19, 59), false], [fechaPared(2026, 11, 8, 20, 0), true], [fechaPared(2026, 11, 28, 9, 0), true]]) {
+    const r = await actualizar(t, { ruta, ahora, sinConexion: true });
+    assert.equal(r.error, null);
+    assert.deepEqual(r.pedidas, []);
+    assert.deepEqual(r.avisos, [copia, ...(parado ? ['  ! Lleva 48 horas o más sin actualizarse: el grupo 3941 (DOMPAVOLEI XF1).'] : [])]);
+    assert.deepEqual(r.resultado.filas, primera.resultado.filas);
+    assert.deepEqual([r.resultado.datosDe, r.resultado.caduca, r.resultado.parado], [AHORA, caduca, parado]);
+    assert.equal(r.resultado.fallo.motivo, 'esta máquina no conecta con ella');
+    assert.equal(readFileSync(ruta, 'utf8'), guardado);
+  }
+  // Un grupo recién apuntado en config.json: lo demás sale igual; lo suyo falta, y se avisa.
+  const cfg = { federacion: { grupos: [{ equipo: 'DOMPAVOLEI IF2', grupo: '4999', competicion: '1541' }, ...CFG.federacion.grupos] } };
+  const nuevo = await actualizar(t, { ruta, cfg, ahora: fechaPared(2026, 11, 7, 9, 0), sinConexion: true });
+  assert.deepEqual(nuevo.avisos, [copia, '  ! Sin leer nunca, y por eso no salen sus partidos: el grupo 4999 (DOMPAVOLEI IF2).']);
+  assert.deepEqual([nuevo.resultado.filas, nuevo.resultado.datosDe, nuevo.resultado.parado], [primera.resultado.filas, AHORA, true]);
+  assert.equal(readFileSync(ruta, 'utf8'), guardado);
+  // Si resultados.json está roto (marcas de conflicto de git...) no hay nada que enseñar.
+  writeFileSync(ruta, '<<<<<<< HEAD');
+  const roto = await actualizar(t, { ruta, sinConexion: true });
+  assert.match(roto.error.message, /^resultados\.json no se puede leer \(.*\) y, sin conexión con la federación, no hay otros datos\. No se ha cambiado ningún archivo\.$/);
+  assert.deepEqual(roto.pedidas, []);
+});
+
+test('actualizarFederacion: datosDe es la consulta más antigua de los grupos sin terminar (ni la más reciente, ni la de un terminado, ni la del que falla)', async (t) => {
+  const ruta = carpeta(t);
+  const cache = copiaConGrupoViejo(ruta);   // el 4064, terminado y leído el 25/09; el 3818 y el 3941, sin terminar
+  cache.grupos['3818'].consultado = '2026-11-06 19:00';
+  cache.grupos['3941'].consultado = '2026-11-05 22:00';
+  writeFileSync(ruta, JSON.stringify(cache));
+  const cfg = { federacion: { grupos: [...CFG_APERTURA.federacion.grupos, { grupo: '3818', competicion: '1511' }, ...CFG.federacion.grupos] } };
+  // Sin conexión: el primero de la cola es el 3818, pero los datos son del 3941, el más antiguo.
+  const r = await actualizar(t, { ruta, cfg, sinConexion: true });
+  assert.deepEqual(r.resultado.datosDe, fechaPared(2026, 11, 5, 22, 0));
+  // Falla a mitad: el 3818 se acaba de leer; el 3941, no.
+  const mitad = await actualizar(t, { ruta, cfg }, { 'grupo 3941': 403 });
+  assert.deepEqual(nombres(mitad.pedidas), ['grupo 3818', 'grupo 3941']);
+  assert.deepEqual(mitad.resultado.datosDe, fechaPared(2026, 11, 5, 22, 0));
+});
+
+test('actualizarFederacion: sinConexion con todos los grupos del club terminados: los datos son de la última lectura y, mientras pueda haber fases nuevas, caducan', async (t) => {
+  const ruta = carpeta(t);
+  const leido = fechaPared(2026, 9, 19, 23, 0);
+  const primera = await actualizar(t, { ruta, cfg: CFG_APERTURA, ahora: leido }, { 'grupo 4064': SIN_FASE_2, 'clasificacion 4064': 503 });
+  assert.equal(primera.error, null);
+  const guardado = readFileSync(ruta, 'utf8');
+  const copia = '  ! Esta máquina no conecta con la federación. Hasta la próxima ejecución se usa lo guardado, del 19/09/2026 23:00.';
+  const casos = [
+    // Quedan la clasificación por pedir y la fase nueva por descubrir, pero no se pide nada.
+    [fechaPared(2026, 9, 21, 22, 59), [copia], fechaPared(2026, 9, 21, 23, 0), false],
+    [fechaPared(2026, 9, 25, 23, 0), [copia, '  ! Lleva 48 horas o más sin mirarse si la federación ha puesto fases nuevas.'], fechaPared(2026, 9, 21, 23, 0), true],
+    // Pasados 60 días del último partido, la temporada ha acabado: los datos ya no caducan.
+    [fechaPared(2026, 12, 1, 9, 0), [copia], null, false],
+  ];
+  for (const [ahora, avisos, caduca, parado] of casos) {
+    const r = await actualizar(t, { ruta, cfg: CFG_APERTURA, ahora, sinConexion: true });
+    assert.equal(r.error, null);
+    assert.deepEqual([r.pedidas, r.avisos], [[], avisos]);
+    assert.deepEqual([r.resultado.datosDe, r.resultado.caduca, r.resultado.parado], [leido, caduca, parado]);
+    assert.deepEqual(r.resultado.filas, primera.resultado.filas);
+    assert.equal(readFileSync(ruta, 'utf8'), guardado);
+  }
+});
+
+test('actualizarFederacion: con todos los grupos terminados, los datos son de la última página leída: un repaso que falla, o que aún no toca, no los pone al día', async (t) => {
+  const ruta = carpeta(t);
+  const leido = fechaPared(2026, 9, 19, 23, 0);
+  const caduca = fechaPared(2026, 9, 21, 23, 0);
+  const pide = async (ahora, pagina4064, mas = {}) => {
+    const r = await actualizar(t, { ruta, cfg: CFG_APERTURA, ahora, ...mas }, { 'grupo 4064': pagina4064 });
+    assert.equal(r.error, null);
+    return [nombres(r.pedidas).filter((n) => n.startsWith('grupo')), r.resultado.datosDe, r.resultado.caduca, r.resultado.parado, r.avisos];
+  };
+  await pide(leido, SIN_FASE_2);
+  const falla = `  ! No se pudo mirar en la página del grupo 4064 (DOMPAVOLEI IF1) si hay fases nuevas de ${APERTURA} (respuesta 403 Forbidden): se vuelve a mirar mañana.`;
+  const viejo = '  ! Lleva 48 horas o más sin mirarse si la federación ha puesto fases nuevas.';
+  // Hasta pasadas 20 horas no toca mirar nada.
+  assert.deepEqual(await pide(fechaPared(2026, 9, 20, 10, 0), SIN_FASE_2), [[], leido, caduca, false, []]);
+  // Falla: no se ha leído nada, y a las 48 horas de la última lectura hay que avisar, toque o no volver a mirar.
+  assert.deepEqual(await pide(fechaPared(2026, 9, 20, 20, 0), 403), [['grupo 4064'], leido, caduca, false, [falla]]);
+  assert.deepEqual(await pide(fechaPared(2026, 9, 22, 7, 0), 403), [['grupo 4064'], leido, caduca, true, [falla, viejo]]);
+  assert.deepEqual(await pide(fechaPared(2026, 9, 22, 8, 17), 403), [[], leido, caduca, true, [viejo]]);
+  assert.deepEqual(await pide(fechaPared(2026, 9, 22, 8, 17), 403, { sinConexion: true }), [[], leido, caduca, true,
+    ['  ! Esta máquina no conecta con la federación. Hasta la próxima ejecución se usa lo guardado, del 19/09/2026 23:00.', viejo]]);
+  // Se lee: los datos vuelven a ser de ahora.
+  assert.deepEqual(await pide(fechaPared(2026, 9, 23, 8, 17), SIN_FASE_2), [['grupo 4064'], null, fechaPared(2026, 9, 25, 8, 17), false, []]);
+});
+
+test('actualizarFederacion: sinConexion no completa los grupos terminados del formato viejo ni los da por mirados', async (t) => {
+  const ruta = carpeta(t);
+  const cache = copiaConGrupoViejo(ruta);
+  delete cache.grupos['3941'];
+  // El 4064 se leyó el 25/09; el 3818, también terminado, después: los datos son de la última lectura.
+  Object.assign(cache.grupos['3818'], { terminado: true, consultado: '2026-11-05 10:00' });
+  cache.competiciones[APERTURA] = { id: '1511', torneos: ['4064', '3818'], revisado: '2026-11-05 10:00' };
+  writeFileSync(ruta, JSON.stringify(cache));
+  const guardado = readFileSync(ruta, 'utf8');
+  const r = await actualizar(t, { ruta, cfg: CFG_APERTURA, sinConexion: true });
+  assert.deepEqual([r.error, r.pedidas, r.avisos.length, r.resultado.datosDe, r.resultado.parado], [null, [], 1, fechaPared(2026, 11, 5, 10, 0), false]);
+  assert.equal(readFileSync(ruta, 'utf8'), guardado);
+});
+
+test('actualizarFederacion: en agosto, sin conexión (o si falla) y con la copia de la temporada pasada, sus filas y su fecha', async (t) => {
+  const ruta = carpeta(t);
+  const vieja = await actualizar(t, { ruta });
+  const guardado = readFileSync(ruta, 'utf8');
+  for (const [opciones, cambios] of [[{ sinConexion: true }, {}], [{}, { 'grupo 3941': 403 }]]) {
+    const r = await actualizar(t, { ruta, anio: 2027, ahora: fechaPared(2027, 8, 3, 9, 0), ...opciones }, cambios);
+    assert.equal(r.error, null);
+    assert.deepEqual([r.resultado.filas, r.resultado.anterior, r.resultado.datosDe], [[], vieja.resultado.filas, AHORA]);
+    // Aquel grupo no había terminado: quedaban partidos por leer.
+    assert.equal(r.resultado.parado, true);
+    assert.equal(readFileSync(ruta, 'utf8'), guardado);
+  }
+});
+
+test('actualizarFederacion: en agosto, los grupos de la temporada pasada que ya habían terminado no están pendientes (ni «parado» ni caducan); los nuevos de config.json, sí', async (t) => {
+  const ruta = carpeta(t);
+  const leido = fechaPared(2027, 3, 21, 21, 0);
+  const jugada = LIGA.replaceAll("<i-t page='common'>Pendiente</i-t>", "<i-t page='common'>Finalizado</i-t>");
+  await actualizar(t, { ruta, ahora: leido }, { 'grupo 3941': jugada });
+  const guardado = readFileSync(ruta, 'utf8');
+  const nuevos = { federacion: { grupos: [...CFG.federacion.grupos, { equipo: 'DOMPAVOLEI XF1', grupo: '5001', competicion: '1637' }] } };
+  for (const [opciones, cambios, que] of [[{ sinConexion: true }, {}, 'Esta máquina no conecta con la federación'],
+    [{}, { 'grupo 3941': 403 }, 'No se pudo actualizar el grupo 3941 (DOMPAVOLEI XF1) desde la federación (respuesta 403 Forbidden)']]) {
+    const agosto = (cfg) => actualizar(t, { ruta, cfg, anio: 2027, ahora: fechaPared(2027, 8, 1, 8, 17), ...opciones }, cambios);
+    const copia = `  ! ${que}. Hasta la próxima ejecución se usa lo guardado, del 21/03/2027 21:00.`;
+    const r = await agosto(CFG);
+    assert.deepEqual([r.error, r.avisos], [null, [copia]]);
+    assert.deepEqual([r.resultado.datosDe, r.resultado.caduca, r.resultado.parado], [leido, null, false]);
+    // Los de la temporada nueva, apuntados y sin leer.
+    const n = await agosto(nuevos);
+    assert.deepEqual(n.avisos, [copia, '  ! Sin leer nunca, y por eso no salen sus partidos: el grupo 5001 (DOMPAVOLEI XF1).']);
+    assert.deepEqual([n.resultado.datosDe, n.resultado.caduca, n.resultado.parado], [leido, fechaPared(2027, 3, 23, 21, 0), true]);
+    assert.equal(readFileSync(ruta, 'utf8'), guardado);
+  }
 });
 
 test('actualizarFederacion: la red o un 5xx se reintentan a los 15 y a los 30 s; si sigue igual, cuenta como fallo', async (t) => {
@@ -324,10 +499,10 @@ test('actualizarFederacion: la red o un 5xx se reintentan a los 15 y a los 30 s;
     '  ! La web de la federación no responde; se vuelve a intentar en 15 s (intento 2 de 3)...',
     '  ! La web de la federación no responde; se vuelve a intentar en 30 s (intento 3 de 3)...',
   ]);
-  assert.match(caida.error.message, /^No se pudo actualizar el grupo 3941 \(DOMPAVOLEI XF1\) desde la federación \(respuesta 503 Service Unavailable\)\./);
+  assert.equal(caida.error?.message, `No se pudo actualizar el grupo 3941 (DOMPAVOLEI XF1) desde la federación (respuesta 503 Service Unavailable)${NADA_GUARDADO}`);
   const red = await actualizar(t, { ruta }, { 'grupo 3941': new TypeError('fetch failed', { cause: new Error('Connect Timeout Error') }) });
   assert.equal(red.pedidas.length, 3);
-  assert.match(red.error.message, /\(Connect Timeout Error\)/);
+  assert.match(red.error?.message ?? '', /\(Connect Timeout Error\)/);
   assert.equal(existsSync(ruta), false);
 });
 
@@ -479,26 +654,38 @@ test('actualizarFederacion: un grupo quitado de config.json, con su competición
   const cfg = { federacion: { grupos: [...CFG.federacion.grupos, ...CFG_APERTURA.federacion.grupos] } };
   const antes = await actualizar(t, { ruta, cfg });
   assert.deepEqual(Object.keys(antes.resultado.cache.grupos), ['3818', '3941', '4064']);
+  const guardado = readFileSync(ruta, 'utf8');
+  const fuera = '  Ya no se usan los grupos 3818, 4064 de resultados.json: su competición no está en config.json.';
+  // Sin conexión no se usan, pero resultados.json no se toca: ahí siguen.
+  const sin = await actualizar(t, { ruta, ahora: fechaPared(2026, 11, 6, 21, 0), sinConexion: true });
+  assert.deepEqual([sin.avisos[0], Object.keys(sin.resultado.cache.grupos), sin.resultado.filas.length], [fuera, ['3941'], 5]);
+  assert.equal(readFileSync(ruta, 'utf8'), guardado);
   // Se quita el 4064 de config.json: se va con la fase que salió de su página (3818), que es de la misma competición.
   const despues = await actualizar(t, { ruta, ahora: fechaPared(2026, 11, 6, 21, 0) });
   assert.equal(despues.error, null);
   assert.deepEqual(nombres(despues.pedidas), ['grupo 3941']);
-  assert.deepEqual(despues.avisos, ['  Se quitan de resultados.json los grupos 3818, 4064: su competición ya no está en config.json.']);
+  assert.deepEqual(despues.avisos, [fuera]);
   assert.deepEqual(Object.keys(despues.resultado.cache.grupos), ['3941']);
   assert.deepEqual(Object.keys(despues.resultado.cache.competiciones), [XUVENIL]);
   assert.equal(despues.resultado.filas.length, 5);
   assert.deepEqual(Object.keys(JSON.parse(readFileSync(ruta, 'utf8')).grupos), ['3941']);
 });
 
-test('actualizarFederacion: una fase que no está en config.json y lleva 48 horas sin leerse: el error dice cómo quitarla', async (t) => {
+test('actualizarFederacion: una fase que no está en config.json y lleva 48 horas sin leerse: el aviso dice cómo quitarla', async (t) => {
   const ruta = carpeta(t);
   await actualizar(t, { ruta, cfg: CFG_APERTURA, ahora: fechaPared(2026, 9, 26, 0, 30) });
   const r = await actualizar(t, { ruta, cfg: CFG_APERTURA, ahora: fechaPared(2026, 9, 28, 1, 0) }, { 'grupo 3818': 404 });
-  assert.deepEqual(nombres(r.pedidas), ['grupo 3818']);
-  assert.equal(r.error.message, 'No se pudo actualizar el grupo 3818 (DOMPAVOLEI IF1) desde la federación (respuesta 404 Not Found).\n'
-    + '    No hay una copia de menos de 48 horas de: el grupo 3818 (DOMPAVOLEI IF1). No se ha cambiado ningún archivo.\n'
-    + '    El grupo 3818 no está en config.json: es una fase que salió en la página de su competición. Si la federación ya no lo '
-    + 'tiene, bórralo de resultados.json.');
+  assert.deepEqual([r.error, nombres(r.pedidas), r.resultado.parado], [null, ['grupo 3818'], true]);
+  assert.deepEqual(r.avisos, [
+    '  ! No se pudo actualizar el grupo 3818 (DOMPAVOLEI IF1) desde la federación (respuesta 404 Not Found). Hasta la próxima ejecución se usa '
+      + 'lo guardado, del 26/09/2026 00:30.',
+    '  ! Lleva 48 horas o más sin actualizarse: el grupo 3818 (DOMPAVOLEI IF1).\n'
+      + '    El grupo 3818 no está en config.json: es una fase que salió en la página de su competición. Si la federación ya no lo '
+      + 'tiene, bórralo de resultados.json.',
+  ]);
+  // Sin conexión no se sabe si la federación la ha quitado.
+  const sin = await actualizar(t, { ruta, cfg: CFG_APERTURA, ahora: fechaPared(2026, 9, 28, 1, 0), sinConexion: true });
+  assert.equal(sin.avisos[1], '  ! Lleva 48 horas o más sin actualizarse: el grupo 3818 (DOMPAVOLEI IF1).');
 });
 
 test('actualizarFederacion: si solo cambia la hora de consulta, resultados.json no se reescribe (como mucho, cada 12 horas)', async (t) => {
@@ -650,17 +837,17 @@ test('actualizarFederacion: una página sin el formato de siempre es un fallo, c
   for (const [html, falta] of casos) {
     const { error, pedidas } = await actualizar(t, { ruta }, { 'grupo 3941': html });
     assert.deepEqual(nombres(pedidas), ['grupo 3941']);
-    assert.match(error.message, new RegExp(`^No se pudo actualizar el grupo 3941 \\(DOMPAVOLEI XF1\\) desde la federación `
-      + `\\(la página no tiene el formato de siempre: ${falta}; puede que la federación la haya cambiado\\)\\.\\n`));
+    assert.equal(error?.message, 'No se pudo actualizar el grupo 3941 (DOMPAVOLEI XF1) desde la federación (la página no tiene el formato de '
+      + `siempre: ${falta}; puede que la federación la haya cambiado)${NADA_GUARDADO}`);
   }
   assert.equal(existsSync(ruta), false);
-  // Sin partidos, cuando el grupo ya tenía partidos del club: con lo guardado de hace menos de 48 h, aviso; si no, error.
+  // Sin partidos, cuando el grupo ya tenía partidos del club: es un fallo, y se sigue con lo guardado.
   await actualizar(t, { ruta });
   const { error, avisos } = await actualizar(t, { ruta, ahora: fechaPared(2026, 11, 7, 20, 0) }, { 'grupo 3941': SIN_PARTIDOS });
   assert.equal(error, null);
   assert.match(avisos[0], /no tiene ningún partido; puede que la federación la haya cambiado\)\. Hasta la próxima ejecución se usa lo guardado/);
   const tarde = await actualizar(t, { ruta, ahora: fechaPared(2026, 11, 8, 20, 0) }, { 'grupo 3941': SIN_PARTIDOS });
-  assert.match(tarde.error.message, /\(la página no tiene el formato de siempre: no tiene ningún partido; puede que la federación la haya cambiado\)\.\n/);
+  assert.deepEqual([tarde.avisos[0], tarde.resultado.parado], [avisos[0], true]);
 });
 
 test('actualizarFederacion: un partido sin fecha (uno aplazado, por ejemplo) no para el grupo: aviso, y no sale hasta que la tenga', async (t) => {
@@ -697,10 +884,16 @@ test('actualizarFederacion: sin federacion.grupos en config.json, error antes de
 test('actualizarFederacion: si la federación tarda demasiado, deja de pedir páginas (cabe en el tiempo del workflow)', async (t) => {
   const ruta = carpeta(t);
   const cfg = { federacion: { grupos: [...CFG.federacion.grupos, ...CFG_APERTURA.federacion.grupos] } };
-  // El 3941 a los 0 s; el 4064, a los 1,5 s, ya no cabe en 1,4 s.
-  const { error, pedidas } = await actualizar(t, { ruta, cfg, plazo: 1400 });
-  assert.deepEqual(nombres(pedidas), ['grupo 3941']);
-  assert.equal(error.message, 'No se pudo actualizar el grupo 4064 (DOMPAVOLEI IF1) desde la federación (la federación tarda demasiado: '
-    + 'se deja para la próxima ejecución).\n    No hay una copia de menos de 48 horas de: el grupo 4064 (DOMPAVOLEI IF1). No se ha cambiado ningún archivo.');
-  assert.equal(existsSync(ruta), false);
+  // El 3941 a los 0 s; el 4064 (recién apuntado en config.json), a los 1,5 s, ya no cabe en 1,4 s.
+  await actualizar(t, { ruta });
+  const { error, avisos, resultado, pedidas } = await actualizar(t, { ruta, cfg, ahora: fechaPared(2026, 11, 6, 21, 0), plazo: 1400 });
+  assert.deepEqual([error, nombres(pedidas)], [null, ['grupo 3941']]);
+  assert.deepEqual(avisos, [
+    '  ! No se pudo actualizar el grupo 4064 (DOMPAVOLEI IF1) desde la federación (la federación tarda demasiado: se deja para la próxima '
+      + 'ejecución). Hasta la próxima ejecución se usa lo guardado, del 06/11/2026 21:00.',
+    '  ! Sin leer nunca, y por eso no salen sus partidos: el grupo 4064 (DOMPAVOLEI IF1).',
+  ]);
+  // Lo que sí se ha leído, sale y se guarda.
+  assert.equal(resultado.filas.length, 5);
+  assert.equal(JSON.parse(readFileSync(ruta, 'utf8')).grupos['3941'].consultado, '2026-11-06 21:00');
 });

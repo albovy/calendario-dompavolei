@@ -10,17 +10,19 @@
 # Lo lanza cada hora cron-job.org (llamando a workflow_dispatch; la programación de GitHub llegaba con mucho
 # retraso), el botón «Run workflow» y cada cambio que se sube.
 #
-# Va en macOS: el servidor de la federación (51.178.170.113) descarta en silencio las conexiones de parte de
-# las máquinas Linux de GitHub, que están en Azure (~40 % de las ejecuciones fallaban; el diagnóstico del
-# 28/09/2026 lo confirmó: esas máquinas llegan a otros servidores, incluso de iSquad, pero no a ese). Las macOS
-# salen por direcciones propias de GitHub y llegaban todas (también a las páginas de los grupos, comprobado el
-# 06/11/2026). Si alguna no llega, no se hace nada (sin error y con un aviso) y lo vuelve a intentar la
-# ejecución de la hora siguiente.
+# El servidor de la federación (51.178.170.113) descarta en silencio las conexiones de las máquinas de GitHub. De
+# septiembre al 26/11/2026 las macOS sí llegaban y por eso iba en ellas; desde entonces solo llegaron tres ejecuciones,
+# el 30/11. El 15/12/2026 se probaron 18 máquinas de 9 tipos (Linux, Windows y macOS): no conectó ninguna, y todas
+# llegaban a volei.gal. Como el tipo de máquina da igual, va en Linux: de las macOS a veces no hay ninguna libre y
+# GitHub cancela la ejecución (26 entre el 30/11 y el 15/12/2026).
+#
+# Sin conexión se publica lo guardado en resultados.json, y la página dice de cuándo es. Los datos se ponen al día desde
+# otra conexión (ver README) y GitHub los publica. Si un día vuelve a conectar, los lee él, como antes.
 
 name: Calendario Dompavolei
 
 on:
-  workflow_dispatch:              # cron-job.org cada hora, y el botón "Run workflow" para actualizar a mano
+  workflow_dispatch:              # cron-job.org cada hora, y el botón "Run workflow" para volver a publicar a mano
   push:
     branches: [main]
     paths-ignore: ['historial/**']
@@ -38,8 +40,8 @@ concurrency:
 
 jobs:
   publicar:
-    runs-on: macos-latest
-    timeout-minutes: 15           # normalmente 1-2 min; las páginas de los grupos dejan de pedirse a los 5 min
+    runs-on: ubuntu-latest
+    timeout-minutes: 15           # normalmente menos de 1 min; las páginas de los grupos dejan de pedirse a los 5 min
     environment:
       name: github-pages
       url: ${{ steps.despliegue.outputs.page_url }}
@@ -48,8 +50,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # ¿Llega esta máquina a la federación? (8 s). Si no, no se hace nada más: no es un fallo nuestro, así
-      # que la ejecución acaba bien, con un aviso; la de la hora siguiente irá en otra máquina. Se pide
+      # ¿Llega esta máquina a la federación? (8 s). Si no, se publica lo guardado (paso «Generar calendario»). Se pide
       # robots.txt (la web no lo tiene: una página 404 de 1 KB, en vez de los 874 KB de la portada) con el
       # mismo User-Agent que el programa (src/isquad.js); solo cuenta si conecta.
       - name: ¿Llega a la federación?
@@ -60,28 +61,39 @@ jobs:
             echo "Conecta con la federación en $t s."
             echo "llega=true" >> "$GITHUB_OUTPUT"
           else
-            echo "::warning::La federación no deja conectar a esta máquina de GitHub; se deja para la próxima ejecución."
+            echo "La federación no deja conectar a esta máquina de GitHub: se usa lo guardado."
             echo "llega=false" >> "$GITHUB_OUTPUT"
           fi
 
       - id: pages
-        if: steps.sonda.outputs.llega == 'true'
         uses: actions/configure-pages@v6
 
       - uses: actions/setup-node@v7
-        if: steps.sonda.outputs.llega == 'true'
         with:
           node-version: 24
 
-      # src/main.js no tiene dependencias: no hace falta npm install.
+      # src/main.js no tiene dependencias: no hace falta npm install. Si la máquina no llega a la federación, con lo
+      # guardado (--sin-conexion). El código 3 es que lo ha generado con datos de hace 48 horas o más, o con algún grupo sin
+      # leer nunca: se publica igual (la web ya enseñaba esos datos, y así salen las horas que ponen los entrenadores) y se
+      # avisa en el último paso.
       - name: Generar calendario
-        if: steps.sonda.outputs.llega == 'true'
-        run: node src/main.js --salida web --nombre-base calendario --historial historial/partidos.txt
+        id: generar
+        env:
+          LLEGA: ${{ steps.sonda.outputs.llega }}
+        run: |
+          sin_conexion=
+          [ "$LLEGA" = true ] || sin_conexion=--sin-conexion
+          codigo=0
+          node src/main.js --salida web --nombre-base calendario --historial historial/partidos.txt $sin_conexion || codigo=$?
+          if [ "$codigo" -eq 3 ]; then
+            echo "parado=true" >> "$GITHUB_OUTPUT"
+          elif [ "$codigo" -ne 0 ]; then
+            exit "$codigo"
+          fi
 
       # Si la federación devolviera 0 partidos por un fallo, no se borra el calendario de los suscritos (el
       # programa ya da error si, desde octubre, el club no tiene partidos; esto es por si acaso).
       - name: Comprobar que no se publica un calendario vacío
-        if: steps.sonda.outputs.llega == 'true'
         run: |
           nuevo=$(grep -c '^BEGIN:VEVENT' web/calendario.ics || true)
           antes=$(curl -fsS "${{ steps.pages.outputs.base_url }}/calendario.ics" 2>/dev/null | grep -c '^BEGIN:VEVENT' || true)
@@ -94,7 +106,6 @@ jobs:
       # La página es la de inicio (calendario.html también vale). salidas.html, donde se probó el diseño
       # nuevo en septiembre de 2026, solo lleva a ella, para que no se rompan los enlaces guardados.
       - name: Página de inicio
-        if: steps.sonda.outputs.llega == 'true'
         run: |
           cp web/calendario.html web/index.html
           cat > web/salidas.html <<'FIN'
@@ -109,19 +120,17 @@ jobs:
           FIN
 
       - uses: actions/upload-pages-artifact@v5
-        if: steps.sonda.outputs.llega == 'true'
         with:
           path: web
 
       - id: despliegue
-        if: steps.sonda.outputs.llega == 'true'
         uses: actions/deploy-pages@v5
 
       # Guarda la lista de partidos (y los tiempos de viaje, la copia de la temporada anterior y
-      # resultados.json, la copia de los grupos de la federación: si una hora falla la federación, se usa
-      # durante 48 horas) solo cuando cambian: deja un historial de cambios y las cachés para la próxima vez.
+      # resultados.json, la copia de los grupos de la federación: si falla la federación, se usa) solo cuando
+      # cambian: deja un historial de cambios y las cachés para la próxima vez. Si mientras tanto se ha subido otra cosa,
+      # se pone encima.
       - name: Guardar historial de cambios
-        if: steps.sonda.outputs.llega == 'true'
         continue-on-error: true
         run: |
           git add historial/partidos.txt
@@ -132,5 +141,19 @@ jobs:
             git config user.name 'github-actions[bot]'
             git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
             git commit -m 'Cambios en el calendario de la federación'
-            git push
+            git push || { git pull -q --rebase && git push; }
           fi
+
+      # Con la web ya publicada: si hay datos de hace 48 horas o más, o grupos sin leer nunca, la ejecución de las 8 acaba en
+      # rojo (una vez al día basta) para que GitHub avise por correo a quien la lanza (ver README). Del 30/11 al 15/12/2026
+      # el calendario estuvo parado sin que nadie se enterase: las ejecuciones que no conectaban acababan en verde y las que
+      # GitHub canceló, 26, en rojo, así que el rojo solo sirve si ese correo le llega a alguien. La página también lo avisa.
+      - name: Avisar si el calendario está parado
+        if: steps.generar.outputs.parado == 'true'
+        run: |
+          aviso='Hay datos de la federación sin leer desde hace 48 horas o más, o grupos sin leer nunca (cuáles, en «Generar calendario»). Cómo ponerlos al día: README.md, «De dónde salen los partidos».'
+          if [ "$(date +%H)" = 08 ]; then
+            echo "::error::$aviso"
+            exit 1
+          fi
+          echo "::warning::$aviso"

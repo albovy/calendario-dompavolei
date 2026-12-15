@@ -17,7 +17,7 @@
 //
 //   node src/main.js [--club X] [--temporada 2026-27] [--desde aaaa-mm-dd] [--hasta aaaa-mm-dd]
 //                    [--salida carpeta] [--nombre-base nombre] [--duracion-minutos N]
-//                    [--historial ruta] [--sin-equipos] [--listar-clubs] [--config ruta]
+//                    [--historial ruta] [--sin-equipos] [--sin-conexion] [--listar-clubs] [--config ruta]
 //
 //   --club              Club a usar en lugar del de config.json: el ID de iSquad (p. ej. 206572577),
 //                       parte del nombre (p. ej. "pontevedra") o varios separados por comas. Por el
@@ -34,15 +34,19 @@
 //   --historial         Archivo de texto donde guardar la lista de partidos sin fecha de generación,
 //                       para detectar cambios (lo usa la publicación automática en GitHub).
 //   --sin-equipos       No genera los calendarios por equipo.
+//   --sin-conexion      No pide nada a la federación: usa lo guardado en resultados.json, y la página dice de
+//                       cuándo es. Para las máquinas que no llegan a ella, como las de GitHub desde el
+//                       26/11/2026 (calendario.yml).
 //   --listar-clubs      Muestra con su ID los clubs que juegan con el de config.json en sus grupos (y los
 //                       del listado oficial de la federación) y termina.
 //   --config            config.json a usar (o su carpeta); pabellones.json y resultados.json se guardan
 //                       junto a él, y el escudo del club (escudo.png, para la página) se busca ahí.
 //                       Por defecto, los de la carpeta actual.
 //
-// Si algo falla, escribe "  ERROR: ..." y termina con código 1. Un fallo del propio programa (TypeError...)
-// deja además la pila en stderr; con la variable de entorno CALENDARIO_DETALLE=1, cualquier error
-// (como -Verbose en el .ps1).
+// Si algo falla, escribe "  ERROR: ..." y termina con código 1. Si lo ha generado todo, pero con datos de la federación
+// de hace 48 horas o más o con algún grupo sin leer nunca (porque ha fallado, o con --sin-conexion), termina con código 3
+// (calendario.yml avisa). Un fallo del propio programa (TypeError...) deja además la pila en stderr; con la variable de
+// entorno CALENDARIO_DETALLE=1, cualquier error (como -Verbose en el .ps1).
 
 import { copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -50,7 +54,7 @@ import { basename, dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { partidosDemo } from './demo.js';
-import { PAUSA_MS, actualizarFederacion } from './federacion.js';
+import { PARADO, PAUSA_MS, actualizarFederacion } from './federacion.js';
 import { crearHistorial } from './historial.js';
 import { crearHtml } from './html.js';
 import { crearIcs } from './ics.js';
@@ -68,7 +72,7 @@ import { crearXlsx } from './xlsx.js';
 
 const USO = 'node src/main.js [--club X] [--temporada 2026-27] [--desde aaaa-mm-dd] [--hasta aaaa-mm-dd] '
   + '[--salida carpeta] [--nombre-base nombre] [--duracion-minutos N] [--historial ruta] [--sin-equipos] '
-  + '[--listar-clubs] [--config ruta]';
+  + '[--sin-conexion] [--listar-clubs] [--config ruta]';
 
 // --- Opciones y config.json ----------------------------------------------------------------------
 
@@ -87,6 +91,7 @@ export function leerOpciones(args) {
         'duracion-minutos': { type: 'string' },
         historial: { type: 'string' },
         'sin-equipos': { type: 'boolean' },
+        'sin-conexion': { type: 'boolean' },
         'listar-clubs': { type: 'boolean' },
         config: { type: 'string' },
       },
@@ -113,6 +118,7 @@ export function leerOpciones(args) {
     duracionMinutos,
     historial: valores.historial ?? '',
     sinEquipos: Boolean(valores['sin-equipos']),
+    sinConexion: Boolean(valores['sin-conexion']),
     listarClubs: Boolean(valores['listar-clubs']),
     config: valores.config ?? '',
   };
@@ -444,6 +450,7 @@ function deLaTemporada(fila, rango) {
   return Boolean(f) && f >= fmt(fechaPared(rango.anio, 8, 1), 'yyyy-MM-dd') && f <= fmt(fechaPared(rango.anio + 1, 7, 31), 'yyyy-MM-dd');
 }
 
+// Devuelve { parado } (ver actualizarFederacion) si genera el calendario; nada con --listar-clubs.
 export async function principal(args, ahora = new Date()) {
   const opciones = leerOpciones(args);
   // "pared" (hora de Galicia) para los textos y la temporada; "utc" para las marcas del .ics.
@@ -455,7 +462,8 @@ export async function principal(args, ahora = new Date()) {
 
   console.log('');
   console.log(`  CALENDARIO DE VOLEIBOL · temporada ${rango.etiqueta}`);
-  paso('Descargando los partidos de las páginas de los grupos de la federación...');
+  paso(opciones.sinConexion ? 'Sin conexión con la federación: se usan los partidos guardados en resultados.json...'
+    : 'Descargando los partidos de las páginas de los grupos de la federación...');
   // Los partidos salen de las páginas de los grupos de config.json, y de ellas se guardan solo los del club que se
   // pida (resultados.json es la copia de los del club de config.json). Un nombre de --club (y --listar-clubs) se busca
   // entre los clubs que juegan con el de config.json, así que antes hacen falta sus partidos: esa descarga no guarda
@@ -464,7 +472,7 @@ export async function principal(args, ahora = new Date()) {
   const clubsCfg = clubsConfig(cfg);
   const idsCfg = new Set(clubsCfg.map((c) => c.id));
   const actualizar = (idsClubs, guardar) => actualizarFederacion({
-    cfg, ids: idsClubs, ruta: rutas.resultados, anio: rango.anio, ahora: generado.pared, guardar,
+    cfg, ids: idsClubs, ruta: rutas.resultados, anio: rango.anio, ahora: generado.pared, guardar, sinConexion: opciones.sinConexion,
   });
 
   if (opciones.listarClubs) {
@@ -472,8 +480,8 @@ export async function principal(args, ahora = new Date()) {
     let fallo = null;
     if (idsCfg.size) ({ filas: filasCfg, fallo } = await actualizar(idsCfg, false));
     let oficiales = new Map();
-    if (fallo) {
-      aviso('No se descarga el listado oficial de clubs: la federación ha fallado en esta ejecución.');
+    if (fallo || opciones.sinConexion) {
+      aviso(`No se descarga el listado oficial de clubs: ${opciones.sinConexion ? 'esta máquina no conecta con la federación' : 'la federación ha fallado en esta ejecución'}.`);
     } else {
       if (idsCfg.size) await esperar(PAUSA_MS);   // al menos 1,5 s entre dos peticiones a la federación
       oficiales = await clubsFederacion();
@@ -508,7 +516,7 @@ export async function principal(args, ahora = new Date()) {
     // Con --club por ID, el nombre de cada club, el de sus equipos.
     if (opciones.club && !porNombre) clubs = resolverClubs(opciones.club, datos.filas, cfg);
   }
-  const { cache, filas, lugares, anterior } = datos;
+  const { cache, filas, lugares, anterior, datosDe, caduca, parado } = datos;
   const grupos = Object.keys(cache.grupos).length;
   paso(`${filas.filter((r) => deLaTemporada(r, rango)).length} partidos del club en ${grupos} ${grupos === 1 ? 'grupo' : 'grupos'} `
     + `de la federación (temporada ${rango.etiqueta}).`);
@@ -632,14 +640,14 @@ export async function principal(args, ahora = new Date()) {
   const archivoHtml = `${base}.html`;
   writeFileSync(join(carpetaSalida, archivoIcs),
     crearIcs(partidos, `Voleibol · ${nombreClub}`, descripcion, duracion, generado, salidas, opcionesIcs), 'utf8');
-  writeFileSync(join(carpetaSalida, archivoXlsx), crearXlsx(partidos, generado.pared, nombreClub, salidas));
+  writeFileSync(join(carpetaSalida, archivoXlsx), crearXlsx(partidos, generado.pared, nombreClub, salidas, datosDe));
   // Cambiar horas desde la web (modo entrenador): solo con horas de salida y config.json › edicion. Con él, el
   // botón «Instagram» (arte.js y los logos del patrocinador, junto a la página).
   const edicion = salidas ? configEdicion(cfg) : null;
   const insta = edicion ? prepararInstagram({ cfg, carpetaConfig: dirname(rutas.config), carpetaSalida }) : null;
   const opcionesHtml = {
     partidos: demo.length ? [...partidos, ...demo].sort((a, b) => a.fecha - b.fecha || a.ordenCategoria - b.ordenCategoria) : partidos,
-    equipos, nombreClub, nombreCorto, temporada: rango.etiqueta, ics: archivoIcs, xlsx: archivoXlsx, generado,
+    equipos, nombreClub, nombreCorto, temporada: rango.etiqueta, ics: archivoIcs, xlsx: archivoXlsx, generado, datosDe, caduca,
     urlPublicada, salidas, pabellones, pedirBus: configPedirBus(cfg, salidas), duracion, clasificaciones: tablas,
     edicion, insta,
     rutaEscudo: rutas.escudo,
@@ -696,6 +704,7 @@ export async function principal(args, ahora = new Date()) {
     console.log('');
     console.log(`  Calendario en internet (se actualiza solo): ${urlPublicada}`);
   }
+  return { parado };
 }
 
 // ¿Se ha llamado como programa ("node src/main.js")? Al importarlo desde las pruebas, no. Node también
@@ -719,7 +728,9 @@ export function mostrarError(e) {
 }
 
 if (esPrograma()) {
-  principal(process.argv.slice(2)).catch((e) => {
+  principal(process.argv.slice(2)).then((r) => {
+    if (r?.parado) process.exitCode = PARADO;
+  }).catch((e) => {
     mostrarError(e);
     process.exitCode = 1;
   });

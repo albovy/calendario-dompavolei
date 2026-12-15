@@ -235,6 +235,11 @@ describe('crearXlsx', () => {
     assert.match(hoja, /<oddFooter>&amp;L&amp;8Club A&amp;&amp;B · generado el /);
   });
 
+  test('pie de página: si los datos no son de ahora, de cuándo son', () => {
+    const hoja = partes(crearXlsx([], GENERADO, 'DOMPAVOLEI', null, fechaPared(2026, 9, 23, 22, 0)))['xl/worksheets/sheet1.xml'];
+    assert.match(hoja, /<oddFooter>&amp;L&amp;8DOMPAVOLEI · datos del 23\/09\/2026 22:00 · fuente: volei\.gal&amp;R/);
+  });
+
   test('fechas como número de serie de Excel (el día, sin la hora)', () => {
     const lista = [
       partido({ fecha: fechaPared(1899, 12, 31) }),

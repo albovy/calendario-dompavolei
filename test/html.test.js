@@ -117,7 +117,7 @@ test('crearHtml: mismos datos, claves y formatos que New-Html', () => {
   }));
   const d = datosDe(html);
 
-  assert.deepEqual(Object.keys(d), ['club', 'corto', 'temporada', 'generado', 'ics', 'xlsx', 'pub', 'sal', 'bus', 'edicion', 'insta', 'pabs', 'equipos', 'partidos', 'clas', 'escudo', 'app']);
+  assert.deepEqual(Object.keys(d), ['club', 'corto', 'temporada', 'generado', 'copia', 'caduca', 'ics', 'xlsx', 'pub', 'sal', 'bus', 'edicion', 'insta', 'pabs', 'equipos', 'partidos', 'clas', 'escudo', 'app']);
   assert.equal(d.club, 'DOMPAVOLEI');
   assert.equal(d.edicion, null);   // sin config.json › edicion, no se cambian salidas desde la web
   assert.equal(d.insta, null);     // ni botón «Instagram»
@@ -127,7 +127,7 @@ test('crearHtml: mismos datos, claves y formatos que New-Html', () => {
   assert.equal(d.corto, '');
   assert.equal(datosDe(crearHtml(opciones({ nombreCorto: 'Dompa' }))).corto, 'Dompa');
   assert.equal(d.temporada, '2026/27');
-  assert.equal(d.generado, '24/09/2026 09:05');
+  assert.deepEqual([d.generado, d.copia, d.caduca], ['24/09/2026 09:05', false, '']);
   assert.equal(d.ics, 'calendario-dompavolei-2026-27.ics');
   assert.equal(d.xlsx, 'calendario-dompavolei-2026-27.xlsx');
   assert.deepEqual(d.pub, { base: 'https://example.github.io/calendario/', ics: 'calendario-dompavolei-2026-27.ics' });
@@ -173,7 +173,7 @@ test('crearHtml: mismos datos, claves y formatos que New-Html', () => {
   const titulo = 'Partidos &#183; DOMPAVOLEI &#183; 2026/27';
   assert.equal(html, antes + titulo + medio + jsonDe(html) + despues);
   // Sin espacios: como ConvertTo-Json -Compress.
-  assert.ok(jsonDe(html).startsWith('{"club":"DOMPAVOLEI","corto":"","temporada":"2026/27","generado":"24/09/2026 09:05",'));
+  assert.ok(jsonDe(html).startsWith('{"club":"DOMPAVOLEI","corto":"","temporada":"2026/27","generado":"24/09/2026 09:05","copia":false,"caduca":"",'));
 });
 
 test('crearHtml: sin salidas, sin pabellones y sin dirección publicada', () => {
@@ -356,6 +356,16 @@ test('crearHtml: con app, la cabecera enlaza el manifiesto y los iconos, y la p�
   // (En la cabecera: el código de la página nombra iconos/512.png para el escudo de los artes de Instagram.)
   assert.ok(!/rel="manifest"|apple-touch-icon|apple-mobile-web-app-title|iconos\//.test(sin.slice(0, sin.indexOf('</head>'))));
   assert.equal(datosDe(sin).app, false);
+});
+
+test('crearHtml: con lo guardado (datosDe), la página dice de cuándo es y cuándo caduca; los mensajes de WhatsApp van con la fecha de hoy', () => {
+  const pasado = partido({ fecha: fechaPared(2026, 9, 26, 12, 0) });
+  const op = opciones({ partidos: [pasado], generado: { pared: fechaPared(2026, 9, 27, 9, 0), utc: new Date(Date.UTC(2026, 8, 27, 7, 0)) } });
+  const d = datosDe(crearHtml({ ...op, datosDe: fechaPared(2026, 9, 25, 22, 0), caduca: fechaPared(2026, 9, 27, 22, 0) }));
+  assert.deepEqual([d.generado, d.copia, d.caduca], ['25/09/2026 22:00', true, '2026-09-27T22:00']);
+  assert.equal(d.partidos[0].wa, '');
+  // Con «hoy» el día de los datos sí lo llevaría.
+  assert.notEqual(datosDe(crearHtml({ ...op, generado: fechaPared(2026, 9, 25, 22, 0) })).partidos[0].wa, '');
 });
 
 // --- Partidos de prueba (config.json › demo) -------------------------------------------------------------
